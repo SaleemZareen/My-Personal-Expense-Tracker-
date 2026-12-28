@@ -1,0 +1,522 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.*
+import com.example.ui.components.*
+import com.example.ui.theme.*
+import com.example.ui.viewmodel.FinanceViewModel
+import com.example.ui.viewmodel.MoreRoute
+import com.example.util.Formatters
+
+@Composable
+fun MoreHubScreen(
+    vm: FinanceViewModel,
+    modifier: Modifier = Modifier
+) {
+    val moreItems = listOf(
+        Triple(MoreRoute.CATEGORIES, Icons.Rounded.Category, "Income & expense taxonomy"),
+        Triple(MoreRoute.BUDGETS, Icons.Rounded.PieChart, "Spending limits & alerts"),
+        Triple(MoreRoute.GOALS, Icons.Rounded.Savings, "Track targets & contributions"),
+        Triple(MoreRoute.DEBTS, Icons.Rounded.Handshake, "Borrowed & lent balances"),
+        Triple(MoreRoute.RECURRING, Icons.Rounded.Repeat, "Scheduled bills & salary"),
+        Triple(MoreRoute.CONTACTS, Icons.Rounded.People, "People linked to debts"),
+        Triple(MoreRoute.MIGRATION, Icons.Rounded.UploadFile, "Hysab Kytab XLSX/CSV import"),
+        Triple(MoreRoute.BACKUP, Icons.Rounded.Security, "JSON, encrypted & CSV backup"),
+        Triple(MoreRoute.SETTINGS, Icons.Rounded.Settings, "PKR currency, lock & demo")
+    )
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column {
+                Text("More Modules", style = MaterialTheme.typography.headlineSmall)
+                Text("Accounting tools, migration, backup & preferences", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        items(moreItems) { (route, icon, desc) ->
+            MilkyCard(
+                cornerRadius = 20.dp,
+                onClick = { vm.navigateMore(route) },
+                modifier = Modifier.testTag("more_${route.name.lowercase()}")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val orbCols = if (route == MoreRoute.MIGRATION || route == MoreRoute.BACKUP) {
+                        Triple(OrbPurpleLight, OrbPurpleCore, OrbPurpleDeep)
+                    } else {
+                        Triple(OrbBlueLight, OrbBlueCore, OrbBlueDeep)
+                    }
+                    LiquidOrbIcon(
+                        icon = icon,
+                        lightColor = orbCols.first,
+                        coreColor = orbCols.second,
+                        deepColor = orbCols.third,
+                        size = 44.dp,
+                        iconSize = 21.dp,
+                        isCircle = false,
+                        contentDescription = route.title
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(route.title, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
+                        Text(desc, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SubScreenHeader(title: String, subtitle: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SkeuoIconButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = "Back",
+            onClick = onBack,
+            modifier = Modifier.testTag("subscreen_back_button")
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        }
+        if (trailing != null) trailing()
+    }
+}
+
+// ---- CATEGORIES SCREEN ----
+@Composable
+fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateBackFromMore() }
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val transactions by vm.transactions.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+
+    var selectedType by remember { mutableStateOf(CategoryType.EXPENSE) }
+    var editing by remember { mutableStateOf<CategoryEntity?>(null) }
+    var creating by remember { mutableStateOf(false) }
+
+    val filtered = remember(categories, selectedType) {
+        categories.filter { it.type == selectedType }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            SubScreenHeader(
+                title = "Categories",
+                subtitle = "${categories.size} total • Income & Expense",
+                onBack = { vm.navigateBackFromMore() },
+                trailing = {
+                    LiquidGlassButton("Add", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true })
+                }
+            )
+        }
+        item {
+            GooeySegmentedMenu(
+                options = listOf("Expense", "Income"),
+                selectedIndex = if (selectedType == CategoryType.EXPENSE) 0 else 1,
+                onSelect = { idx -> selectedType = if (idx == 0) CategoryType.EXPENSE else CategoryType.INCOME }
+            )
+        }
+        items(filtered, key = { it.id }) { cat ->
+            val spent = transactions.filter { it.categoryId == cat.id }.sumOf { it.amount }
+            val accent = CategoryIcons.colorFromHex(cat.colorHex)
+            MilkyCard(cornerRadius = 18.dp, onClick = { editing = cat }) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val orbLight = if (cat.type == CategoryType.INCOME) OrbPurpleLight else OrbBlueLight
+                    val orbCore = if (cat.type == CategoryType.INCOME) OrbPurpleCore else OrbBlueCore
+                    val orbDeep = if (cat.type == CategoryType.INCOME) OrbPurpleDeep else OrbBlueDeep
+                    LiquidOrbIcon(
+                        icon = CategoryIcons.iconFor(cat.iconKey),
+                        lightColor = orbLight,
+                        coreColor = orbCore,
+                        deepColor = orbDeep,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        contentDescription = cat.name
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(cat.name, style = MaterialTheme.typography.titleMedium)
+                            if (cat.isArchived) SkeuoBadge("Archived", InkMuted, SoftWell)
+                        }
+                        Text(
+                            if (cat.monthlyBudget > 0) "Budget: ${Formatters.formatCompactAmount(cat.monthlyBudget, settings.currencySymbol)}" else "No monthly budget set",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    AmountText(Formatters.formatCompactAmount(spent, settings.currencySymbol), color = accent, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+
+    if (creating || editing != null) {
+        var name by remember(editing) { mutableStateOf(editing?.name.orEmpty()) }
+        var iconKey by remember(editing) { mutableStateOf(editing?.iconKey ?: "category") }
+        var colorHex by remember(editing) { mutableStateOf(editing?.colorHex ?: "#7C3AED") }
+        var budgetTxt by remember(editing) { mutableStateOf(editing?.monthlyBudget?.let { if (it == 0.0) "" else it.toString() } ?: "") }
+
+        AlertDialog(
+            onDismissRequest = { creating = false; editing = null },
+            containerColor = MilkyWhite,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(if (editing == null) "New Category" else "Edit Category") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(name, { name = it }, "Category Name")
+                    SkeuoTextField(budgetTxt, { budgetTxt = it }, "Monthly Budget (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("Icon", style = MaterialTheme.typography.labelSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(CategoryIcons.options) { (key, vec) ->
+                            SkeuoIconButton(vec, key, { iconKey = key }, selected = iconKey == key, visualSize = 36.dp)
+                        }
+                    }
+                    Text("Color", style = MaterialTheme.typography.labelSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(CategoryIcons.colorPalette) { hex ->
+                            val c = CategoryIcons.colorFromHex(hex)
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(c)
+                                    .border(if (colorHex == hex) 3.dp else 1.dp, if (colorHex == hex) InkPrimary else Color.White, CircleShape)
+                                    .clickable { colorHex = hex }
+                            )
+                        }
+                    }
+                    if (editing != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SkeuoButton(if (editing!!.isArchived) "Restore" else "Archive", { vm.toggleArchiveCategory(editing!!); editing = null }, modifier = Modifier.weight(1f))
+                            SkeuoButton("Delete", { vm.deleteCategory(editing!!); editing = null }, tint = ExpenseRed, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                LiquidGlassButton("Save", onClick = {
+                    if (name.isNotBlank()) {
+                        vm.saveCategory(
+                            CategoryEntity(
+                                id = editing?.id ?: 0L,
+                                name = name.trim(),
+                                type = editing?.type ?: selectedType,
+                                iconKey = iconKey,
+                                colorHex = colorHex,
+                                monthlyBudget = budgetTxt.toDoubleOrNull() ?: 0.0,
+                                isArchived = editing?.isArchived ?: false
+                            )
+                        )
+                        creating = false; editing = null
+                    }
+                })
+            },
+            dismissButton = { SkeuoButton("Cancel", { creating = false; editing = null }) }
+        )
+    }
+}
+
+// ---- BUDGETS SCREEN ----
+@Composable
+fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateBackFromMore() }
+    val statuses by vm.budgetStatuses.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var creating by remember { mutableStateOf(false) }
+
+    val sym = settings.currencySymbol
+    val fmt = settings.numberFormat
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            SubScreenHeader(
+                title = "Budgets",
+                subtitle = "Monthly, yearly & category limits",
+                onBack = { vm.navigateBackFromMore() },
+                trailing = {
+                    LiquidGlassButton("New", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true })
+                }
+            )
+        }
+        if (statuses.isEmpty()) {
+            item {
+                SkeuoEmptyState(
+                    icon = Icons.Rounded.PieChart,
+                    title = "No budgets yet",
+                    message = "Set overall or category spending limits to receive overspending alerts.",
+                    actionLabel = "Create Budget",
+                    onAction = { creating = true }
+                )
+            }
+        } else {
+            items(statuses, key = { it.budget.id }) { bs ->
+                MilkyCard(cornerRadius = 20.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(bs.budget.name, style = MaterialTheme.typography.titleMedium)
+                            Text("${bs.categoryName} • ${bs.budget.periodType}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (bs.isOverspent) SkeuoBadge("Overspent!", ExpenseRed, ExpenseRedSoft)
+                        else SkeuoBadge("${String.format("%.0f", bs.progress * 100)}%", GlassPurpleDeep, GlassPurpleSoft)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeuoProgressBar(
+                        progress = bs.progress,
+                        colorStart = if (bs.isOverspent) Color(0xFFEF4444) else GlassPurpleBright,
+                        colorEnd = if (bs.isOverspent) ExpenseRed else GlassPurpleCore,
+                        height = 14.dp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Spent ${Formatters.formatAmount(bs.spent, sym, fmt, false)} / ${Formatters.formatAmount(bs.budget.limitAmount, sym, fmt, false)}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        SkeuoIconButton(Icons.Rounded.DeleteOutline, "Delete budget", { vm.deleteBudget(bs.budget) }, tint = ExpenseRed, visualSize = 34.dp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (creating) {
+        var name by remember { mutableStateOf("") }
+        var limitText by remember { mutableStateOf("") }
+        var periodType by remember { mutableStateOf(BudgetPeriodType.MONTHLY) }
+        var selectedCatId by remember { mutableStateOf<Long?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            containerColor = MilkyWhite,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Create Budget") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(name, { name = it }, "Budget Name", placeholder = "e.g., Monthly Groceries")
+                    SkeuoTextField(limitText, { limitText = it }, "Spending Limit ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(BudgetPeriodType.MONTHLY, BudgetPeriodType.YEARLY).forEach { p ->
+                            SkeuoChip(p.lowercase().replaceFirstChar { it.uppercase() }, periodType == p, { periodType = p })
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { SkeuoChip("All Expenses", selectedCatId == null, { selectedCatId = null }) }
+                        items(categories.filter { it.type == CategoryType.EXPENSE && !it.isArchived }, key = { it.id }) { c ->
+                            SkeuoChip(c.name, selectedCatId == c.id, { selectedCatId = c.id })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                LiquidGlassButton("Save", onClick = {
+                    val lim = limitText.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    val start = if (periodType == BudgetPeriodType.YEARLY) Formatters.startOfCurrentYear() else Formatters.startOfCurrentMonth()
+                    val end = if (periodType == BudgetPeriodType.YEARLY) Formatters.endOfCurrentYear() else Formatters.endOfCurrentMonth()
+                    vm.saveBudget(
+                        BudgetEntity(
+                            name = name.ifBlank { "Budget" },
+                            categoryId = selectedCatId,
+                            limitAmount = lim,
+                            periodType = periodType,
+                            startDateMillis = start,
+                            endDateMillis = end
+                        )
+                    )
+                    creating = false
+                })
+            },
+            dismissButton = { SkeuoButton("Cancel", { creating = false }) }
+        )
+    }
+}
+
+// ---- SAVINGS GOALS SCREEN ----
+@Composable
+fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateBackFromMore() }
+    val goals by vm.goals.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var creating by remember { mutableStateOf(false) }
+    var movingGoal by remember { mutableStateOf<Pair<SavingsGoalEntity, Boolean>?>(null) }
+
+    val sym = settings.currencySymbol
+    val fmt = settings.numberFormat
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            SubScreenHeader(
+                title = "Savings Goals",
+                subtitle = "${goals.size} goal(s) tracked",
+                onBack = { vm.navigateBackFromMore() },
+                trailing = { LiquidGlassButton("Add", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true }) }
+            )
+        }
+        if (goals.isEmpty()) {
+            item {
+                SkeuoEmptyState(
+                    icon = Icons.Rounded.Savings,
+                    title = "No savings goals yet",
+                    message = "Save toward an Emergency Fund, Umrah, Car, or Home with progress tracking.",
+                    actionLabel = "Create Goal",
+                    onAction = { creating = true }
+                )
+            }
+        } else {
+            items(goals, key = { it.id }) { goal ->
+                val pct = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat() else 0f
+                MilkyCard(cornerRadius = 22.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(goal.name, style = MaterialTheme.typography.titleMedium)
+                            Text("Target date: ${Formatters.formatDate(goal.targetDateMillis)}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (goal.isCompleted) SkeuoBadge("Completed", IncomeGreen, IncomeGreenSoft)
+                        else SkeuoBadge("${String.format("%.0f", pct * 100)}%", GlassPurpleDeep, GlassPurpleSoft)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeuoProgressBar(pct, colorStart = Color(0xFF22C55E), colorEnd = GlassPurpleCore, height = 14.dp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        "${Formatters.formatAmount(goal.currentAmount, sym, fmt, false)} of ${Formatters.formatAmount(goal.targetAmount, sym, fmt, false)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LiquidGlassButton("Contribute", height = 40.dp, onClick = { movingGoal = goal to true }, modifier = Modifier.weight(1f))
+                        SkeuoButton("Withdraw", { movingGoal = goal to false }, height = 40.dp, modifier = Modifier.weight(1f))
+                        SkeuoIconButton(Icons.Rounded.DeleteOutline, "Delete goal", { vm.deleteGoal(goal) }, tint = ExpenseRed, visualSize = 36.dp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (creating) {
+        var name by remember { mutableStateOf("") }
+        var target by remember { mutableStateOf("") }
+        var saved by remember { mutableStateOf("") }
+        var desc by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            containerColor = MilkyWhite,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("New Savings Goal") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(name, { name = it }, "Goal Name", placeholder = "Emergency Fund")
+                    SkeuoTextField(target, { target = it }, "Target Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(saved, { saved = it }, "Already Saved (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(desc, { desc = it }, "Description")
+                }
+            },
+            confirmButton = {
+                LiquidGlassButton("Save", onClick = {
+                    val t = target.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    val c = saved.replace(",", "").toDoubleOrNull() ?: 0.0
+                    vm.saveGoal(
+                        SavingsGoalEntity(
+                            name = name.ifBlank { "Savings Goal" },
+                            targetAmount = t,
+                            currentAmount = c,
+                            targetDateMillis = System.currentTimeMillis() + 86400000L * 180,
+                            description = desc,
+                            isCompleted = c >= t
+                        )
+                    )
+                    creating = false
+                })
+            },
+            dismissButton = { SkeuoButton("Cancel", { creating = false }) }
+        )
+    }
+
+    movingGoal?.let { (goal, isContrib) ->
+        var amount by remember { mutableStateOf("") }
+        var note by remember { mutableStateOf("") }
+        var accId by remember { mutableStateOf<Long?>(null) }
+        AlertDialog(
+            onDismissRequest = { movingGoal = null },
+            containerColor = MilkyWhite,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(if (isContrib) "Contribute to ${goal.name}" else "Withdraw from ${goal.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(amount, { amount = it }, "Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("Adjust linked account (optional)", style = MaterialTheme.typography.labelSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { SkeuoChip("Track Only", accId == null, { accId = null }) }
+                        items(accounts.filter { !it.isArchived }, key = { it.id }) { a ->
+                            SkeuoChip(a.name, accId == a.id, { accId = a.id })
+                        }
+                    }
+                    SkeuoTextField(note, { note = it }, "Note")
+                }
+            },
+            confirmButton = {
+                LiquidGlassButton("Confirm", onClick = {
+                    val amt = amount.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    vm.recordGoalMovement(goal.id, amt, isContrib, accId, note)
+                    movingGoal = null
+                })
+            },
+            dismissButton = { SkeuoButton("Cancel", { movingGoal = null }) }
+        )
+    }
+}

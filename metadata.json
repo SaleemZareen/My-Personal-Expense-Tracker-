@@ -1,0 +1,6 @@
+{
+  "name": "My Finance Manager",
+  "description": "Local-first personal finance manager with realistic milky-white skeuomorphic design, double-entry accounting, budgets, goals, debts, reports, and Hysab Kytab migration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

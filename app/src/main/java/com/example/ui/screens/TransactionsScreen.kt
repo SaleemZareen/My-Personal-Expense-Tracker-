@@ -1,0 +1,407 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.*
+import com.example.ui.components.*
+import com.example.ui.theme.*
+import com.example.ui.viewmodel.FinanceViewModel
+import com.example.util.Formatters
+
+@Composable
+fun TransactionsScreen(
+    vm: FinanceViewModel,
+    onOpenTransactionDetail: (TransactionEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val txs by vm.filteredTransactions.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val filter by vm.txFilter.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+
+    val accMap = remember(accounts) { accounts.associateBy { it.id } }
+    val catMap = remember(categories) { categories.associateBy { it.id } }
+
+    var showFilters by remember { mutableStateOf(false) }
+    var bulkMode by remember { mutableStateOf(false) }
+    val selectedIds = remember { mutableStateListOf<Long>() }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+
+    val totalIn = txs.filter { it.type == TransactionType.INCOME || it.type == TransactionType.REFUND }.sumOf { it.amount }
+    val totalOut = txs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom)))
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Transactions Ledger", style = MaterialTheme.typography.headlineSmall)
+                Text("${txs.size} record(s) shown", style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SkeuoIconButton(
+                    icon = if (filter.sortByAmountDesc) Icons.Rounded.AttachMoney else Icons.Rounded.CalendarMonth,
+                    contentDescription = "Toggle sort order",
+                    selected = filter.sortByAmountDesc,
+                    onClick = { vm.updateFilter { it.copy(sortByAmountDesc = !it.sortByAmountDesc) } }
+                )
+                SkeuoIconButton(
+                    icon = Icons.Rounded.FilterList,
+                    contentDescription = "Filters",
+                    selected = showFilters || filter.accountFilterId != null || filter.categoryFilterId != null,
+                    onClick = { showFilters = !showFilters }
+                )
+                SkeuoIconButton(
+                    icon = Icons.Rounded.Checklist,
+                    contentDescription = "Bulk Select",
+                    selected = bulkMode,
+                    onClick = {
+                        bulkMode = !bulkMode
+                        if (!bulkMode) selectedIds.clear()
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Global Smart Search Bar
+        SkeuoTextField(
+            value = filter.query,
+            onValueChange = { q -> vm.updateFilter { it.copy(query = q) } },
+            label = "",
+            placeholder = "Search description, amount, tags, place, account...",
+            leadingIcon = Icons.Rounded.Search,
+            trailing = if (filter.query.isNotEmpty()) {
+                {
+                    SkeuoIconButton(
+                        icon = Icons.Rounded.Clear,
+                        contentDescription = "Clear search",
+                        visualSize = 30.dp,
+                        onClick = { vm.updateFilter { it.copy(query = "") } }
+                    )
+                }
+            } else null,
+            modifier = Modifier.testTag("tx_search_input")
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Type filter with Metaball Merging / Gooey Liquid Merge droplets
+        val txOpts = listOf("All", "Income", "Expense", "Transfer")
+        val txIdx = when (filter.typeFilter) {
+            TransactionType.INCOME -> 1
+            TransactionType.EXPENSE -> 2
+            TransactionType.TRANSFER -> 3
+            else -> 0
+        }
+        GooeySegmentedMenu(
+            options = txOpts,
+            selectedIndex = txIdx,
+            onSelect = { idx ->
+                val newType = when (idx) {
+                    1 -> TransactionType.INCOME
+                    2 -> TransactionType.EXPENSE
+                    3 -> TransactionType.TRANSFER
+                    else -> null
+                }
+                vm.updateFilter { it.copy(typeFilter = newType) }
+            }
+        )
+
+        if (showFilters) {
+            Spacer(modifier = Modifier.height(8.dp))
+            MilkyCard(cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
+                Text("Account Filter", style = MaterialTheme.typography.labelSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        SkeuoChip("All Accounts", filter.accountFilterId == null, {
+                            vm.updateFilter { it.copy(accountFilterId = null) }
+                        })
+                    }
+                    items(accounts, key = { it.id }) { a ->
+                        SkeuoChip(a.name, filter.accountFilterId == a.id, {
+                            vm.updateFilter { it.copy(accountFilterId = if (it.accountFilterId == a.id) null else a.id) }
+                        })
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Category Filter", style = MaterialTheme.typography.labelSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        SkeuoChip("All Categories", filter.categoryFilterId == null, {
+                            vm.updateFilter { it.copy(categoryFilterId = null) }
+                        })
+                    }
+                    items(categories, key = { it.id }) { c ->
+                        SkeuoChip(c.name, filter.categoryFilterId == c.id, {
+                            vm.updateFilter { it.copy(categoryFilterId = if (it.categoryFilterId == c.id) null else c.id) }
+                        })
+                    }
+                }
+            }
+        }
+
+        // Bulk Action Bar
+        if (bulkMode) {
+            Spacer(modifier = Modifier.height(8.dp))
+            MilkyCard(cornerRadius = 16.dp, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${selectedIds.size} selected", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            if (selectedIds.size == txs.size) selectedIds.clear()
+                            else {
+                                selectedIds.clear()
+                                selectedIds.addAll(txs.map { it.id })
+                            }
+                        }) {
+                            Text(if (selectedIds.size == txs.size) "None" else "All", color = GlassPurpleCore)
+                        }
+                        SkeuoButton(
+                            text = "Delete",
+                            tint = ExpenseRed,
+                            enabled = selectedIds.isNotEmpty(),
+                            height = 40.dp,
+                            onClick = { confirmBulkDelete = true }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Running summary strip
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MilkyCard(cornerRadius = 16.dp, contentPadding = PaddingValues(12.dp), modifier = Modifier.weight(1f)) {
+                Text("Inflow", style = MaterialTheme.typography.labelSmall)
+                AmountText(
+                    Formatters.formatCompactAmount(totalIn, settings.currencySymbol),
+                    color = IncomeGreen,
+                    fontSize = 14.sp
+                )
+            }
+            MilkyCard(cornerRadius = 16.dp, contentPadding = PaddingValues(12.dp), modifier = Modifier.weight(1f)) {
+                Text("Outflow", style = MaterialTheme.typography.labelSmall)
+                AmountText(
+                    Formatters.formatCompactAmount(totalOut, settings.currencySymbol),
+                    color = ExpenseRed,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (txs.isEmpty()) {
+            SkeuoEmptyState(
+                icon = Icons.Rounded.ReceiptLong,
+                title = "No matching transactions",
+                message = "Tap the + button below to record income, expenses, or transfers, or adjust your filters.",
+                actionLabel = "Add Transaction",
+                onAction = { vm.openQuickAdd(TransactionType.EXPENSE) }
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(txs, key = { it.id }) { tx ->
+                    val isSelected = selectedIds.contains(tx.id)
+                    TransactionRowCard(
+                        tx = tx,
+                        accountName = accMap[tx.accountId]?.name ?: "Account",
+                        toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+                        category = tx.categoryId?.let { catMap[it] },
+                        currencySymbol = settings.currencySymbol,
+                        numberFormat = settings.numberFormat,
+                        dateFormat = settings.dateFormat,
+                        hideBalances = settings.hideBalances,
+                        selected = isSelected,
+                        onClick = {
+                            if (bulkMode) {
+                                if (isSelected) selectedIds.remove(tx.id) else selectedIds.add(tx.id)
+                            } else {
+                                onOpenTransactionDetail(tx)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmBulkDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBulkDelete = false },
+            containerColor = MilkyWhite,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Delete ${selectedIds.size} Transactions?") },
+            text = { Text("Each account balance will be automatically reversed. This cannot be undone.") },
+            confirmButton = {
+                LiquidGlassButton(
+                    text = "Delete All",
+                    accentStart = ExpenseRed,
+                    accentEnd = ExpenseRed,
+                    onClick = {
+                        vm.deleteTransactionsBulk(selectedIds.toList())
+                        selectedIds.clear()
+                        bulkMode = false
+                        confirmBulkDelete = false
+                    }
+                )
+            },
+            dismissButton = { SkeuoButton("Cancel", { confirmBulkDelete = false }) }
+        )
+    }
+}
+
+@Composable
+fun TransactionDetailDialog(
+    tx: TransactionEntity,
+    accountName: String,
+    toAccountName: String?,
+    categoryName: String,
+    currencySymbol: String,
+    numberFormat: String,
+    dateFormat: String,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MilkyWhite,
+        shape = RoundedCornerShape(26.dp),
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(TransactionType.label(tx.type), style = MaterialTheme.typography.titleLarge)
+                SkeuoBadge(
+                    text = tx.type,
+                    color = when (tx.type) {
+                        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreen
+                        TransactionType.EXPENSE -> ExpenseRed
+                        else -> GlassPurpleCore
+                    },
+                    backgroundColor = when (tx.type) {
+                        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreenSoft
+                        TransactionType.EXPENSE -> ExpenseRedSoft
+                        else -> GlassPurpleSoft
+                    }
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AmountText(
+                    text = Formatters.formatAmount(tx.amount, currencySymbol, numberFormat),
+                    fontSize = 24.sp,
+                    color = when (tx.type) {
+                        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreen
+                        TransactionType.EXPENSE -> ExpenseRed
+                        else -> GlassPurpleCore
+                    }
+                )
+                DetailRow("Description", tx.description.ifBlank { "—" })
+                DetailRow("Date", "${Formatters.formatDate(tx.dateMillis, dateFormat)} ${tx.timeText}".trim())
+                DetailRow("Account", if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) "$accountName → $toAccountName" else accountName)
+                if (tx.type != TransactionType.TRANSFER) DetailRow("Category", categoryName)
+                if (tx.subcategoryName.isNotBlank()) DetailRow("Subcategory", tx.subcategoryName)
+                if (tx.tags.isNotBlank()) DetailRow("Tags", tx.tags)
+                if (tx.event.isNotBlank()) DetailRow("Event", tx.event)
+                if (tx.place.isNotBlank()) DetailRow("Place", tx.place)
+                if (tx.travelCurrencySymbol.isNotBlank() && tx.travelCurrencyAmount != null) {
+                    DetailRow("Travel FX", "${tx.travelCurrencySymbol} ${tx.travelCurrencyAmount} @ ${tx.travelCurrencyRate ?: "-"}")
+                }
+                if (tx.notes.isNotBlank()) DetailRow("Notes", tx.notes)
+                if (tx.sourceVoucherType.isNotBlank()) DetailRow("Source Voucher", tx.sourceVoucherType)
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SkeuoButton("Edit", onEdit, icon = Icons.Rounded.Edit, modifier = Modifier.weight(1f))
+                    SkeuoButton("Copy", onDuplicate, icon = Icons.Rounded.ContentCopy, modifier = Modifier.weight(1f))
+                }
+            }
+        },
+        confirmButton = {
+            SkeuoButton(
+                text = "Delete",
+                icon = Icons.Rounded.DeleteOutline,
+                tint = ExpenseRed,
+                onClick = { confirmDelete = true }
+            )
+        },
+        dismissButton = { SkeuoButton("Close", onDismiss) }
+    )
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = MilkyWhite,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Delete Transaction?") },
+            text = { Text("This will remove the record and reverse its impact on account balances.") },
+            confirmButton = {
+                LiquidGlassButton(
+                    text = "Confirm Delete",
+                    accentStart = ExpenseRed,
+                    accentEnd = ExpenseRed,
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                        onDismiss()
+                    }
+                )
+            },
+            dismissButton = { SkeuoButton("Cancel", { confirmDelete = false }) }
+        )
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = InkPrimary)
+    }
+}

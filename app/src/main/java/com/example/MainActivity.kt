@@ -1,0 +1,305 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.local.AccountEntity
+import com.example.data.local.AccountType
+import com.example.data.local.TransactionEntity
+import com.example.data.local.TransactionType
+import com.example.ui.components.*
+import com.example.ui.screens.*
+import com.example.ui.theme.*
+import com.example.ui.viewmodel.FinanceViewModel
+import com.example.ui.viewmodel.MainTab
+import com.example.ui.viewmodel.MoreRoute
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
+        )
+        setContent {
+            MyFinanceManagerTheme {
+                val vm: FinanceViewModel = viewModel()
+                MyFinanceManagerApp(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyFinanceManagerApp(vm: FinanceViewModel) {
+    val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
+    val moreRoute by vm.moreRoute.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val quickAddType by vm.quickAddType.collectAsStateWithLifecycle()
+    val isUnlocked by vm.isUnlocked.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        vm.snackbarMessage.collect { msg ->
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+        }
+    }
+
+    var detailTx by remember { mutableStateOf<TransactionEntity?>(null) }
+    var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    val navItems = remember {
+        listOf(
+            NavDestinationItem(MainTab.HOME.id, "Home", Icons.Outlined.Home, Icons.Rounded.Home),
+            NavDestinationItem(MainTab.TRANSACTIONS.id, "Ledger", Icons.Outlined.ReceiptLong, Icons.Rounded.ReceiptLong),
+            NavDestinationItem(MainTab.ACCOUNTS.id, "Accounts", Icons.Outlined.AccountBalanceWallet, Icons.Rounded.AccountBalanceWallet),
+            NavDestinationItem(MainTab.REPORTS.id, "Reports", Icons.Outlined.Assessment, Icons.Rounded.Assessment),
+            NavDestinationItem(MainTab.MORE.id, "More", Icons.Outlined.GridView, Icons.Rounded.GridView)
+        )
+    }
+
+    if (!isUnlocked) {
+        PinLockScreen(onUnlock = { vm.unlockWithPin(it) })
+        return
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MilkyWhite)
+    ) {
+        val isExpanded = maxWidth >= 700.dp
+
+        Scaffold(
+            containerColor = CanvasPearlTop,
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = InkPrimary,
+                        contentColor = Color.White,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                }
+            },
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+            floatingActionButton = {
+                if (selectedTab == MainTab.TRANSACTIONS) {
+                    LiquidGlassFab(
+                        onClick = { vm.openQuickAdd(TransactionType.EXPENSE) },
+                        modifier = Modifier
+                            .padding(bottom = if (isExpanded) 12.dp else 4.dp)
+                            .testTag("fab_add_transaction")
+                    )
+                }
+            },
+            bottomBar = {
+                if (!isExpanded) {
+                    SkeuoBottomBar(
+                        items = navItems,
+                        selectedId = selectedTab.id,
+                        onSelect = { id ->
+                            MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
+                        }
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MilkyWhite)
+                    .padding(innerPadding)
+            ) {
+                if (isExpanded) {
+                    SkeuoNavRail(
+                        items = navItems,
+                        selectedId = selectedTab.id,
+                        onSelect = { id ->
+                            MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
+                        }
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(MilkyWhite),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    val contentMod = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 760.dp)
+
+                    Crossfade(targetState = selectedTab to moreRoute, label = "tabCrossfade") { (tab, route) ->
+                        when (tab) {
+                            MainTab.HOME -> DashboardScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
+                            MainTab.TRANSACTIONS -> TransactionsScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
+                            MainTab.ACCOUNTS -> AccountsScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
+                            MainTab.REPORTS -> ReportsScreen(vm, modifier = contentMod)
+                            MainTab.MORE -> when (route) {
+                                MoreRoute.HUB -> MoreHubScreen(vm, modifier = contentMod)
+                                MoreRoute.CATEGORIES -> CategoriesScreen(vm, modifier = contentMod)
+                                MoreRoute.BUDGETS -> BudgetsScreen(vm, modifier = contentMod)
+                                MoreRoute.GOALS -> GoalsScreen(vm, modifier = contentMod)
+                                MoreRoute.DEBTS -> DebtsScreen(vm, modifier = contentMod)
+                                MoreRoute.RECURRING -> RecurringScreen(vm, modifier = contentMod)
+                                MoreRoute.CONTACTS -> ContactsScreen(vm, modifier = contentMod)
+                                MoreRoute.MIGRATION -> MigrationCenterScreen(vm, modifier = contentMod)
+                                MoreRoute.BACKUP -> BackupRestoreScreen(vm, modifier = contentMod)
+                                MoreRoute.SETTINGS -> SettingsScreen(vm, modifier = contentMod)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Add / Edit Transaction Modal
+    if (quickAddType != null || editingTx != null) {
+        TransactionEditorDialog(
+            initialType = quickAddType ?: editingTx?.type ?: TransactionType.EXPENSE,
+            existing = editingTx,
+            accounts = accounts,
+            categories = categories,
+            currencySymbol = settings.currencySymbol,
+            onDismiss = {
+                vm.dismissQuickAdd()
+                editingTx = null
+            },
+            onSave = { tx, splits ->
+                vm.saveTransaction(tx, splits)
+                vm.dismissQuickAdd()
+                editingTx = null
+            },
+            onCreateQuickAccount = { name ->
+                vm.saveAccount(AccountEntity(name = name, type = AccountType.CASH, currency = settings.currencyCode))
+            }
+        )
+    }
+
+    // Transaction Detail Modal
+    detailTx?.let { tx ->
+        val accMap = accounts.associateBy { it.id }
+        val catMap = categories.associateBy { it.id }
+        TransactionDetailDialog(
+            tx = tx,
+            accountName = accMap[tx.accountId]?.name ?: "Account",
+            toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+            categoryName = tx.categoryId?.let { catMap[it]?.name } ?: "Uncategorized",
+            currencySymbol = settings.currencySymbol,
+            numberFormat = settings.numberFormat,
+            dateFormat = settings.dateFormat,
+            onDismiss = { detailTx = null },
+            onEdit = {
+                editingTx = tx
+                detailTx = null
+            },
+            onDuplicate = {
+                vm.duplicateTransaction(tx)
+                detailTx = null
+            },
+            onDelete = {
+                vm.deleteTransaction(tx)
+                detailTx = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun LiquidGlassFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FloatingActionButton(
+        onClick = onClick,
+        shape = CircleShape,
+        containerColor = Color.Transparent,
+        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp),
+        modifier = modifier
+            .size(62.dp)
+            .shadow(14.dp, CircleShape, ambientColor = ShadowPurpleGlow, spotColor = ShadowPurpleGlow)
+            .clip(CircleShape)
+            .border(1.5.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+    ) {
+        LiquidOrbIcon(
+            icon = Icons.Rounded.Add,
+            lightColor = OrbPurpleLight,
+            coreColor = OrbPurpleCore,
+            deepColor = OrbPurpleDeep,
+            size = 62.dp,
+            iconSize = 28.dp,
+            contentDescription = "Add Transaction"
+        )
+    }
+}
+
+@Composable
+private fun PinLockScreen(onUnlock: (String) -> Boolean) {
+    var pin by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    Box(
+        modifier = Modifier.fillMaxSize().background(MilkyWhite).padding(28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        MilkyCard(cornerRadius = 26.dp, modifier = Modifier.widthIn(max = 360.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = GlassPurpleCore, modifier = Modifier.size(40.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("My Finance Manager", style = MaterialTheme.typography.headlineSmall)
+                Text("Enter your local PIN to unlock", style = MaterialTheme.typography.bodySmall)
+                Spacer(modifier = Modifier.height(16.dp))
+                SkeuoTextField(
+                    value = pin,
+                    onValueChange = { pin = it; err = "" },
+                    label = "PIN",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                if (err.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(err, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                LiquidGlassButton(
+                    text = "Unlock",
+                    onClick = {
+                        if (!onUnlock(pin)) {
+                            err = "Incorrect PIN. Try again."
+                            pin = ""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
