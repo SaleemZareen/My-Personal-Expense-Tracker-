@@ -25,7 +25,7 @@ object CategoryIcons {
         "subscriptions" to Icons.Rounded.Subscriptions,
         "flight" to Icons.Rounded.Flight,
         "receipt_long" to Icons.Rounded.ReceiptLong,
-        "savings" to Icons.Rounded.Savings,
+        "savings" to Icons.Rounded.Diamond,
         "category" to Icons.Rounded.Category,
         "phone_android" to Icons.Rounded.PhoneAndroid
     )
@@ -33,23 +33,23 @@ object CategoryIcons {
     fun iconFor(key: String): ImageVector =
         options.firstOrNull { it.first == key }?.second ?: Icons.Rounded.Category
 
-    fun colorFromHex(hex: String, fallback: Color = Color(0xFF7C3AED)): Color = try {
+    fun colorFromHex(hex: String, fallback: Color = Color(0xFF5E569E)): Color = try {
         Color(android.graphics.Color.parseColor(hex))
     } catch (_: Exception) {
         fallback
     }
 
     val colorPalette = listOf(
-        "#7C3AED", "#9333EA", "#15803D", "#059669", "#C82828",
-        "#EA580C", "#2563EB", "#4F46E5", "#E11D48", "#D97706",
-        "#0284C7", "#64748B"
+        "#5E569E", "#4F5D8C", "#1E7850", "#2C7A7B", "#B43A44",
+        "#8A6A3A", "#39446B", "#525668", "#8F2A33", "#6B6380",
+        "#486581", "#64748B"
     )
 
     fun accountIcon(type: String): ImageVector = when (type) {
         AccountType.CASH -> Icons.Rounded.Wallet
         AccountType.BANK -> Icons.Rounded.AccountBalance
         AccountType.MOBILE_WALLET -> Icons.Rounded.PhoneAndroid
-        AccountType.SAVINGS -> Icons.Rounded.Savings
+        AccountType.SAVINGS -> Icons.Rounded.Diamond
         AccountType.CREDIT_CARD -> Icons.Rounded.CreditCard
         AccountType.PERSONAL_LENDING -> Icons.Rounded.Handshake
         else -> Icons.Rounded.AccountBalanceWallet

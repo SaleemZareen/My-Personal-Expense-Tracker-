@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -119,7 +120,11 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         else SkeuoBadge(if (isOwe) "I Owe" else "Receivable", if (isOwe) ExpenseRed else IncomeGreen, if (isOwe) ExpenseRedSoft else IncomeGreenSoft)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    SkeuoProgressBar(pct, colorStart = if (isOwe) ExpenseRed else IncomeGreen, colorEnd = GlassPurpleCore)
+                    SkeuoProgressBar(
+                        pct,
+                        colorStart = if (isOwe) Color(0xFFF6E9EA) else Color(0xFFEAF4EF),
+                        colorEnd = if (isOwe) ExpenseRed else IncomeGreen
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Repaid: ${Formatters.formatAmount(debt.repaidAmount, sym, fmt, false)}", style = MaterialTheme.typography.bodySmall)
@@ -142,6 +147,8 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var direction by remember { mutableStateOf(DebtDirection.OWED_TO_ME) }
         var principal by remember { mutableStateOf("") }
         var desc by remember { mutableStateOf("") }
+        var accId by remember { mutableStateOf<Long?>(accounts.firstOrNull { !it.isArchived }?.id) }
+        var err by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { creating = false },
             containerColor = MilkyWhite,
@@ -160,16 +167,33 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                             }
                         }
                     }
-                    SkeuoTextField(person, { person = it }, "Person / Contact Name")
-                    SkeuoTextField(principal, { principal = it }, "Principal Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(person, { person = it; err = "" }, "Person / Contact Name")
+                    SkeuoTextField(principal, { principal = it; err = "" }, "Principal Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("Adjust linked account (optional)", style = MaterialTheme.typography.labelSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { SkeuoChip("Track Only", accId == null, { accId = null }) }
+                        items(accounts.filter { !it.isArchived }, key = { it.id }) { a ->
+                            SkeuoChip(a.name, accId == a.id, { accId = a.id })
+                        }
+                    }
                     SkeuoTextField(desc, { desc = it }, "Description / Terms")
+                    if (err.isNotEmpty()) Text(err, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
                 LiquidGlassButton("Save", onClick = {
-                    val amt = principal.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
-                    if (person.isBlank()) return@LiquidGlassButton
-                    vm.saveDebt(DebtRecordEntity(personName = person.trim(), direction = direction, principalAmount = amt, description = desc.trim()))
+                    val amt = principal.replace(",", "").toDoubleOrNull()
+                    if (person.isBlank()) { err = "Person name is required."; return@LiquidGlassButton }
+                    if (amt == null || amt <= 0.0) { err = "Enter a valid positive amount."; return@LiquidGlassButton }
+                    vm.saveDebt(
+                        DebtRecordEntity(
+                            personName = person.trim(),
+                            direction = direction,
+                            principalAmount = amt,
+                            description = desc.trim()
+                        ),
+                        accountId = accId
+                    )
                     creating = false
                 })
             },
@@ -203,6 +227,7 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             confirmButton = {
                 LiquidGlassButton("Post Repayment", onClick = {
                     val amt = amtText.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    if (amt <= 0.0) return@LiquidGlassButton
                     vm.recordDebtRepayment(debt.id, amt, accId, note)
                     repaying = null
                 })

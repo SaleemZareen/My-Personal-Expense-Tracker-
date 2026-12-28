@@ -336,9 +336,13 @@ fun TransactionEditorDialog(
                     icon = Icons.Rounded.Check,
                     onClick = {
                         val amt = amountText.replace(",", "").toDoubleOrNull()
-                        val dateMs = Formatters.parseFlexibleDate(dateText) ?: System.currentTimeMillis()
+                        val dateMs = Formatters.parseFlexibleDate(dateText)
                         if (selectedAccountId == 0L || activeAccounts.isEmpty()) {
                             errorMsg = "Create or select an account first."
+                            return@LiquidGlassButton
+                        }
+                        if (dateMs == null) {
+                            errorMsg = "Enter a valid date (YYYY-MM-DD)."
                             return@LiquidGlassButton
                         }
                         if (amt == null || amt <= 0.0) {
@@ -348,6 +352,14 @@ fun TransactionEditorDialog(
                         if (type == TransactionType.TRANSFER && (toAccountId == null || toAccountId == selectedAccountId)) {
                             errorMsg = "Select a different destination account."
                             return@LiquidGlassButton
+                        }
+                        val validSplits = if (splitMode) splitLines.filter { it.amount > 0 } else emptyList()
+                        if (splitMode) {
+                            val splitSum = validSplits.sumOf { it.amount }
+                            if (validSplits.isEmpty() || kotlin.math.abs(splitSum - amt) > 0.01) {
+                                errorMsg = "Split line totals must equal ${String.format(java.util.Locale.US, "%.2f", amt)}."
+                                return@LiquidGlassButton
+                            }
                         }
                         val tx = TransactionEntity(
                             id = existing?.id ?: 0L,
@@ -369,7 +381,7 @@ fun TransactionEditorDialog(
                             sourceVoucherType = existing?.sourceVoucherType.orEmpty(),
                             importBatchId = existing?.importBatchId
                         )
-                        onSave(tx, if (splitMode) splitLines.filter { it.amount > 0 } else emptyList())
+                        onSave(tx, validSplits)
                         onDismiss()
                     },
                     modifier = Modifier.weight(1.4f).testTag("tx_save_button")

@@ -103,6 +103,24 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE importBatchId = :batchId")
     suspend fun getByBatch(batchId: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE debtId = :debtId")
+    suspend fun getByDebtId(debtId: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE goalId = :goalId")
+    suspend fun getByGoalId(goalId: Long): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId OR toAccountId = :accountId")
+    suspend fun countByAccount(accountId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId")
+    suspend fun countByCategory(categoryId: Long): Int
+
+    @Query("UPDATE transactions SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategoryRefs(categoryId: Long)
+
+    @Query("UPDATE transactions SET contactId = NULL WHERE contactId = :contactId")
+    suspend fun clearContactRefs(contactId: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(tx: TransactionEntity): Long
 
@@ -147,6 +165,9 @@ interface BudgetDao {
 
     @Query("DELETE FROM budgets WHERE isDemoData = 1")
     suspend fun deleteDemoData()
+
+    @Query("UPDATE budgets SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategoryRefs(categoryId: Long)
 
     @Query("DELETE FROM budgets")
     suspend fun deleteAll()
@@ -262,6 +283,9 @@ interface DebtDao {
     @Query("DELETE FROM debt_repayments")
     suspend fun deleteAllRepayments()
 
+    @Query("UPDATE debt_records SET contactId = NULL WHERE contactId = :contactId")
+    suspend fun clearContactRefs(contactId: Long)
+
     @Query("DELETE FROM debt_records")
     suspend fun deleteAllDebts()
 }
@@ -286,6 +310,12 @@ interface RecurringDao {
     @Query("DELETE FROM recurring_rules WHERE isDemoData = 1")
     suspend fun deleteDemoData()
 
+    @Query("SELECT * FROM recurring_rules WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): RecurringRuleEntity?
+
+    @Query("UPDATE recurring_rules SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategoryRefs(categoryId: Long)
+
     @Query("DELETE FROM recurring_rules")
     suspend fun deleteAll()
 }
@@ -297,6 +327,9 @@ interface ImportDao {
 
     @Query("SELECT * FROM import_batches")
     suspend fun getAllBatches(): List<ImportBatchEntity>
+
+    @Query("SELECT * FROM import_batches WHERE id = :batchId LIMIT 1")
+    suspend fun getBatchById(batchId: Long): ImportBatchEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBatch(batch: ImportBatchEntity): Long

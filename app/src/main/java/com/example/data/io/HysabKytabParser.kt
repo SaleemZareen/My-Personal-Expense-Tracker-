@@ -5,11 +5,13 @@ import android.net.Uri
 import android.util.Xml
 import androidx.room.withTransaction
 import com.example.data.local.*
+import com.example.data.repo.FinanceRepository
 import com.example.util.Formatters
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlin.math.abs
@@ -33,7 +35,8 @@ data class ParsedActivityRow(
     val travelDate: String,
     val mappedType: String,
     val isDuplicateCandidate: Boolean,
-    val rawMap: Map<String, String>
+    val rawMap: Map<String, String>,
+    val toAccountName: String = ""
 )
 
 data class ParsedAccountRow(
@@ -214,8 +217,9 @@ object HysabKytabParser {
 
             val amt = parseDouble(vAmtRaw)
             val mappedType = classifyVoucherType(vType, amt)
+            val dayKey = dateMillis?.let { Formatters.formatDate(it, "yyyy-MM-dd") } ?: vDate.trim()
 
-            val sig = "${vDate.trim()}|${String.format("%.2f", amt)}|${accName.trim().lowercase()}|${desc.trim().lowercase()}|${catName.trim().lowercase()}"
+            val sig = "$dayKey|${String.format(Locale.US, "%.2f", amt)}|${accName.trim().lowercase()}|${desc.trim().lowercase()}|${catName.trim().lowercase()}"
             val isDup = !seenSignatures.add(sig)
             if (isDup) dupCount++
 
@@ -241,7 +245,8 @@ object HysabKytabParser {
                 travelDate = col(row, "Travel Date"),
                 mappedType = mappedType,
                 isDuplicateCandidate = isDup,
-                rawMap = row
+                rawMap = row,
+                toAccountName = col(row, "To Account", "Destination Account")
             )
         }
 
@@ -346,6 +351,27 @@ object HysabKytabParser {
             }
         }
 
+        // Build signature index of EXISTING DB transactions so re-imports prevent duplicates safely
+        val accIdToName = db.accountDao().getAll().associate { it.id to it.name.trim().lowercase() }
+        val catIdToName = db.categoryDao().getAll().associate { it.id to it.name.trim().lowercase() }
+        val existingSignatures = mutableSetOf<String>()
+        db.transactionDao().getAll().forEach { tx ->
+            val dayKey = Formatters.formatDate(tx.dateMillis, "yyyy-MM-dd")
+            val accN = accIdToName[tx.accountId].orEmpty()
+            val catN = tx.categoryId?.let { catIdToName[it] }.orEmpty()
+            val descKey = tx.description.trim().lowercase()
+            val signedAmt = tx.signedSourceAmount ?: if (tx.type == TransactionType.EXPENSE) -tx.amount else tx.amount
+            existingSignatures.add("$dayKey|${String.format(Locale.US, "%.2f", signedAmt)}|$accN|$descKey|$catN")
+            existingSignatures.add("$dayKey|${String.format(Locale.US, "%.2f", abs(signedAmt))}|$accN|$descKey|$catN")
+            if (tx.type == TransactionType.TRANSFER && tx.toAccountId != null) {
+                val destN = accIdToName[tx.toAccountId].orEmpty()
+                val absFmt = String.format(Locale.US, "%.2f", abs(tx.amount))
+                existingSignatures.add("$dayKey|$absFmt|$destN|$descKey|$catN")
+                existingSignatures.add("$dayKey|-$absFmt|$destN|$descKey|$catN")
+                existingSignatures.add("$dayKey|-$absFmt|$accN|$descKey|$catN")
+            }
+        }
+
         // 3. Import activities while preserving signed amounts and pairing transfers
         val usedTransferIndices = mutableSetOf<Int>()
         val activities = preview.activities
@@ -353,19 +379,26 @@ object HysabKytabParser {
         var skipped = 0
         var failed = 0
         var pairedTransfers = 0
+        var dbDuplicateCount = preview.duplicateCandidateCount
 
         val txInserts = mutableListOf<TransactionEntity>()
 
         for (i in activities.indices) {
             if (i in usedTransferIndices) continue
             val row = activities[i]
-            if (skipDuplicates && row.isDuplicateCandidate) {
-                skipped++
+            val dateMillis = row.dateMillis
+            if (dateMillis == null || !row.voucherAmount.isFinite() || abs(row.voucherAmount) < 0.0001) {
+                failed++
                 continue
             }
-            val dateMillis = row.dateMillis
-            if (dateMillis == null) {
-                failed++
+            val dayKey = Formatters.formatDate(dateMillis, "yyyy-MM-dd")
+            val rowSig = "$dayKey|${String.format(Locale.US, "%.2f", row.voucherAmount)}|${row.accountName.trim().lowercase()}|${row.description.trim().lowercase()}|${row.categoryName.trim().lowercase()}"
+            val absSig = "$dayKey|${String.format(Locale.US, "%.2f", abs(row.voucherAmount))}|${row.accountName.trim().lowercase()}|${row.description.trim().lowercase()}|${row.categoryName.trim().lowercase()}"
+            val isExistingDup = rowSig in existingSignatures || absSig in existingSignatures
+            if (isExistingDup && !row.isDuplicateCandidate) dbDuplicateCount++
+
+            if (skipDuplicates && (row.isDuplicateCandidate || isExistingDup)) {
+                skipped++
                 continue
             }
 
@@ -388,15 +421,61 @@ object HysabKytabParser {
                 newId
             }
 
-            // Handle paired transfers so they become ONE double-entry transfer (never income/expense)
+            // Handle paired transfers (or single row with explicit To Account) so they become ONE double-entry transfer
             if (row.mappedType == TransactionType.TRANSFER) {
+                if (row.toAccountName.isNotBlank() && !row.toAccountName.equals(row.accountName, ignoreCase = true)) {
+                    val destKey = row.toAccountName.trim().lowercase()
+                    val destId = accountMap[destKey] ?: run {
+                        val newId = db.accountDao().insert(
+                            AccountEntity(
+                                name = row.toAccountName.trim(),
+                                type = inferAccountType(row.toAccountName),
+                                openingBalance = 0.0,
+                                currentBalance = 0.0,
+                                currency = defaultCurrency,
+                                sourceTitle = row.toAccountName,
+                                importBatchId = batchId
+                            )
+                        )
+                        accountMap[destKey] = newId
+                        importedAccounts++
+                        newId
+                    }
+                    val absAmt = FinanceRepository.roundMoney(abs(row.voucherAmount))
+                    txInserts.add(
+                        TransactionEntity(
+                            type = TransactionType.TRANSFER,
+                            amount = absAmt,
+                            signedSourceAmount = row.voucherAmount,
+                            dateMillis = dateMillis,
+                            accountId = accountId,
+                            toAccountId = destId,
+                            transferGroupId = "hk-${UUID.randomUUID()}",
+                            description = row.description.ifBlank { "Transfer" },
+                            tags = row.tags,
+                            event = row.events,
+                            place = row.place,
+                            sourceVoucherType = row.voucherType,
+                            importBatchId = batchId
+                        )
+                    )
+                    adjustAccountRounded(db, accountId, -absAmt)
+                    adjustAccountRounded(db, destId, absAmt)
+                    pairedTransfers++
+                    importedActivities++
+                    continue
+                }
+
                 val matchIdx = (i + 1 until activities.size).firstOrNull { j ->
+                    val cand = activities[j]
+                    val candDay = cand.dateMillis?.let { Formatters.formatDate(it, "yyyy-MM-dd") }
                     j !in usedTransferIndices &&
-                        activities[j].mappedType == TransactionType.TRANSFER &&
-                        activities[j].dateMillis == row.dateMillis &&
-                        abs(abs(activities[j].voucherAmount) - abs(row.voucherAmount)) < 0.01 &&
-                        activities[j].accountName.trim().lowercase() != accKey &&
-                        (row.voucherAmount * activities[j].voucherAmount <= 0.0)
+                        cand.mappedType == TransactionType.TRANSFER &&
+                        candDay == dayKey &&
+                        abs(cand.voucherAmount) > 0.0001 &&
+                        abs(abs(cand.voucherAmount) - abs(row.voucherAmount)) < 0.01 &&
+                        cand.accountName.trim().lowercase() != accKey &&
+                        (row.voucherAmount * cand.voucherAmount < 0.0)
                 }
 
                 if (matchIdx != null) {
@@ -422,7 +501,7 @@ object HysabKytabParser {
 
                     val fromId = if (row.voucherAmount < 0) accountId else pairAccId
                     val toId = if (row.voucherAmount < 0) pairAccId else accountId
-                    val absAmt = abs(row.voucherAmount)
+                    val absAmt = FinanceRepository.roundMoney(abs(row.voucherAmount))
 
                     txInserts.add(
                         TransactionEntity(
@@ -441,18 +520,19 @@ object HysabKytabParser {
                             importBatchId = batchId
                         )
                     )
-                    db.accountDao().adjustBalance(fromId, -absAmt)
-                    db.accountDao().adjustBalance(toId, absAmt)
+                    adjustAccountRounded(db, fromId, -absAmt)
+                    adjustAccountRounded(db, toId, absAmt)
                     pairedTransfers++
                     importedActivities += 2
                     continue
                 } else {
                     // Single unpaired transfer leg — record safely as Adjustment so balance reflects source sign without distorting income/expense
+                    val signedAmt = FinanceRepository.roundMoney(row.voucherAmount)
                     txInserts.add(
                         TransactionEntity(
                             type = TransactionType.ADJUSTMENT,
-                            amount = abs(row.voucherAmount),
-                            signedSourceAmount = row.voucherAmount,
+                            amount = abs(signedAmt),
+                            signedSourceAmount = signedAmt,
                             dateMillis = dateMillis,
                             accountId = accountId,
                             description = row.description.ifBlank { "Transfer (${row.voucherType})" },
@@ -464,7 +544,7 @@ object HysabKytabParser {
                             importBatchId = batchId
                         )
                     )
-                    db.accountDao().adjustBalance(accountId, row.voucherAmount)
+                    adjustAccountRounded(db, accountId, signedAmt)
                     importedActivities++
                     continue
                 }
@@ -491,11 +571,11 @@ object HysabKytabParser {
                 }
             } else null
 
-            val absAmt = abs(row.voucherAmount)
+            val absAmt = FinanceRepository.roundMoney(abs(row.voucherAmount))
             val tx = TransactionEntity(
                 type = row.mappedType,
                 amount = absAmt,
-                signedSourceAmount = row.voucherAmount,
+                signedSourceAmount = FinanceRepository.roundMoney(row.voucherAmount),
                 dateMillis = dateMillis,
                 accountId = accountId,
                 categoryId = catId,
@@ -513,10 +593,12 @@ object HysabKytabParser {
             )
             txInserts.add(tx)
             when (row.mappedType) {
-                TransactionType.INCOME, TransactionType.REFUND -> db.accountDao().adjustBalance(accountId, absAmt)
-                TransactionType.EXPENSE -> db.accountDao().adjustBalance(accountId, -absAmt)
-                else -> db.accountDao().adjustBalance(accountId, row.voucherAmount)
+                TransactionType.INCOME, TransactionType.REFUND -> adjustAccountRounded(db, accountId, absAmt)
+                TransactionType.EXPENSE -> adjustAccountRounded(db, accountId, -absAmt)
+                else -> adjustAccountRounded(db, accountId, FinanceRepository.roundMoney(row.voucherAmount))
             }
+            existingSignatures.add(rowSig)
+            existingSignatures.add(absSig)
             importedActivities++
         }
 
@@ -527,9 +609,9 @@ object HysabKytabParser {
         preview.accounts.forEach { accRow ->
             val accId = accountMap[accRow.title.trim().lowercase()] ?: return@forEach
             val acc = db.accountDao().getById(accId) ?: return@forEach
-            val diff = acc.currentBalance - accRow.closingBalance
+            val diff = FinanceRepository.roundMoney(acc.currentBalance - accRow.closingBalance)
             if (abs(diff) > 0.5) {
-                diffs.add("${acc.name}: Calculated ${String.format("%.2f", acc.currentBalance)} vs Source Closing ${String.format("%.2f", accRow.closingBalance)} (Diff: ${String.format("%.2f", diff)})")
+                diffs.add("${acc.name}: Calculated ${String.format(Locale.US, "%.2f", acc.currentBalance)} vs Source Closing ${String.format(Locale.US, "%.2f", accRow.closingBalance)} (Diff: ${String.format(Locale.US, "%.2f", diff)})")
             }
         }
 
@@ -541,7 +623,7 @@ object HysabKytabParser {
             put("pairedTransfers", pairedTransfers)
             put("skipped", skipped)
             put("failed", failed)
-            put("duplicates", preview.duplicateCandidateCount)
+            put("duplicates", dbDuplicateCount)
         }.toString()
 
         db.importDao().updateBatch(
@@ -552,7 +634,7 @@ object HysabKytabParser {
                 totalSourceRows = preview.activities.size + preview.accounts.size + preview.categories.size,
                 importedCount = importedActivities,
                 skippedCount = skipped,
-                duplicateCandidates = preview.duplicateCandidateCount,
+                duplicateCandidates = dbDuplicateCount,
                 failedCount = failed,
                 reconciliationNotes = if (diffs.isEmpty()) "All account balances match source closing balances." else diffs.joinToString("\n"),
                 rawAuditJson = auditJson,
@@ -568,11 +650,16 @@ object HysabKytabParser {
             importedAccounts = importedAccounts,
             importedCategories = importedCategories,
             skippedRecords = skipped,
-            duplicateCandidates = preview.duplicateCandidateCount,
+            duplicateCandidates = dbDuplicateCount,
             failedRecords = failed,
             pairedTransfers = pairedTransfers,
             reconciliationDiffs = diffs
         )
+    }
+
+    private suspend fun adjustAccountRounded(db: AppDatabase, accountId: Long, delta: Double) {
+        val acc = db.accountDao().getById(accountId) ?: return
+        db.accountDao().setBalance(accountId, FinanceRepository.roundMoney(acc.currentBalance + delta))
     }
 
     // ---- Helpers ----
@@ -595,12 +682,20 @@ object HysabKytabParser {
         var pairs = 0
         for (i in rows.indices) {
             if (i in used) continue
+            val rowDay = rows[i].dateMillis?.let { Formatters.formatDate(it, "yyyy-MM-dd") }
+            if (rows[i].toAccountName.isNotBlank() && !rows[i].toAccountName.equals(rows[i].accountName, ignoreCase = true)) {
+                used.add(i)
+                pairs++
+                continue
+            }
             val m = (i + 1 until rows.size).firstOrNull { j ->
+                val candDay = rows[j].dateMillis?.let { Formatters.formatDate(it, "yyyy-MM-dd") }
                 j !in used &&
-                    rows[j].dateMillis == rows[i].dateMillis &&
+                    candDay == rowDay &&
+                    abs(rows[j].voucherAmount) > 0.0001 &&
                     abs(abs(rows[j].voucherAmount) - abs(rows[i].voucherAmount)) < 0.01 &&
-                    rows[j].accountName.lowercase() != rows[i].accountName.lowercase() &&
-                    rows[i].voucherAmount * rows[j].voucherAmount <= 0.0
+                    rows[j].accountName.trim().lowercase() != rows[i].accountName.trim().lowercase() &&
+                    rows[i].voucherAmount * rows[j].voucherAmount < 0.0
             }
             if (m != null) {
                 used.add(i)

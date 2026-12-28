@@ -412,7 +412,7 @@ fun DashboardScreen(
                     )
                     SculptedQuickTile(
                         label = "Savings",
-                        icon = Icons.Rounded.Savings,
+                        icon = Icons.Rounded.Diamond,
                         orbStyle = false,
                         onClick = { vm.navigateMore(MoreRoute.GOALS) },
                         modifier = Modifier.weight(1f).testTag("quick_savings")
@@ -603,8 +603,8 @@ fun DashboardScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     SkeuoProgressBar(
                         progress = if (summary.savingsGoalTarget > 0) (summary.savingsGoalSaved / summary.savingsGoalTarget).toFloat() else 0f,
-                        colorStart = OrbGreenLight,
-                        colorEnd = GlassPurpleCore
+                        colorStart = Color(0xFFECEFF6),
+                        colorEnd = Color(0xFFBCC4D6)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text("Net Worth Progression", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
@@ -808,13 +808,13 @@ fun orbStyleForTransaction(tx: TransactionEntity, category: CategoryEntity?): Tx
     }
     return when (tx.type) {
         TransactionType.INCOME, TransactionType.REFUND ->
-            TxOrbStyle(OrbPurpleLight, OrbPurpleCore, OrbPurpleDeep, IncomeGreen, "+ ", icon)
+            TxOrbStyle(OrbGreenLight, OrbGreenCore, OrbGreenDeep, IncomeGreen, "+ ", icon)
         TransactionType.TRANSFER ->
-            TxOrbStyle(OrbPearlLight, OrbPearlCore, OrbPearlDeep, GlassPurpleDeep, "", Icons.Rounded.SwapHoriz)
+            TxOrbStyle(OrbPurpleLight, OrbPurpleCore, OrbPurpleDeep, TransferIndigo, "", Icons.Rounded.SwapHoriz)
         TransactionType.EXPENSE ->
-            TxOrbStyle(OrbBlueLight, OrbBlueCore, OrbBlueDeep, ExpenseRed, "- ", icon)
+            TxOrbStyle(OrbRedLight, OrbRedCore, OrbRedDeep, ExpenseRed, "- ", icon)
         else ->
-            TxOrbStyle(OrbOrangeLight, OrbOrangeCore, OrbOrangeDeep, InkSecondary, "", icon)
+            TxOrbStyle(OrbPearlLight, OrbPearlCore, OrbPearlDeep, InkSecondary, "", icon)
     }
 }
 

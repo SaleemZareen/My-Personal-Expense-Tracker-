@@ -232,7 +232,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
 
-        // Last 6 months bar series
+        // Last 6 months bar series (transfers excluded; refunds net against expenses)
         val cal = Calendar.getInstance()
         val monthBars = (5 downTo 0).map { offset ->
             val mCal = cal.clone() as Calendar
@@ -241,7 +241,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             val mKey = Formatters.monthKey(mCal.timeInMillis)
             val monthTxs = txs.filter { Formatters.monthKey(it.dateMillis) == mKey }
             val mInc = monthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-            val mExp = monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+            val mRef = monthTxs.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+            val mExp = (monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } - mRef).coerceAtLeast(0.0)
             MonthlyBarDatum(
                 label = Formatters.formatShortMonth(mCal.timeInMillis),
                 income = mInc,
@@ -323,11 +324,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     val budgetStatuses: StateFlow<List<BudgetStatus>> = combine(budgets, transactions, categories) { bList, txs, cats ->
         val catMap = cats.associateBy { it.id }
         bList.map { b ->
-            val spent = txs.filter { tx ->
-                tx.type == TransactionType.EXPENSE &&
-                    tx.dateMillis in b.startDateMillis..b.endDateMillis &&
+            val inPeriod = txs.filter { tx ->
+                tx.dateMillis in b.startDateMillis..b.endDateMillis &&
                     (b.categoryId == null || tx.categoryId == b.categoryId)
-            }.sumOf { it.amount }
+            }
+            val gross = inPeriod.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+            val refunds = inPeriod.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+            val spent = (gross - refunds).coerceAtLeast(0.0)
             val rem = b.limitAmount - spent
             val prog = if (b.limitAmount > 0) (spent / b.limitAmount).toFloat() else 0f
             BudgetStatus(
@@ -383,17 +386,21 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     // ---- CRUD Actions ----
     fun saveTransaction(tx: TransactionEntity, splits: List<SplitLineInput> = emptyList()) {
         viewModelScope.launch {
-            if (tx.id == 0L) {
-                if (splits.isNotEmpty()) {
-                    repo.addSplitTransaction(tx, splits)
-                    notify("Split transaction saved")
+            try {
+                if (tx.id == 0L) {
+                    if (splits.isNotEmpty()) {
+                        repo.addSplitTransaction(tx, splits)
+                        notify("Split transaction saved")
+                    } else {
+                        repo.addTransaction(tx)
+                        notify("${TransactionType.label(tx.type)} saved")
+                    }
                 } else {
-                    repo.addTransaction(tx)
-                    notify("${TransactionType.label(tx.type)} saved")
+                    repo.updateTransaction(tx)
+                    notify("Transaction updated")
                 }
-            } else {
-                repo.updateTransaction(tx)
-                notify("Transaction updated")
+            } catch (e: Exception) {
+                notify("Could not save: ${e.message}")
             }
         }
     }
@@ -517,17 +524,21 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun saveDebt(debt: DebtRecordEntity) {
+    fun saveDebt(debt: DebtRecordEntity, accountId: Long? = null) {
         viewModelScope.launch {
-            repo.saveDebt(debt)
-            notify("Debt/lending record saved")
+            try {
+                repo.saveDebt(debt, accountId)
+                notify("Debt/lending record saved")
+            } catch (e: Exception) {
+                notify("Could not save debt: ${e.message}")
+            }
         }
     }
 
     fun deleteDebt(debt: DebtRecordEntity) {
         viewModelScope.launch {
             repo.deleteDebt(debt)
-            notify("Record removed")
+            notify("Record removed & linked cash reversed")
         }
     }
 
@@ -554,8 +565,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     fun executeRecurringNow(rule: RecurringRuleEntity) {
         viewModelScope.launch {
-            repo.executeRecurringRule(rule)
-            notify("Posted ${rule.title}")
+            val postedId = repo.executeRecurringRule(rule)
+            if (postedId != null) notify("Posted ${rule.title}")
+            else notify("Already posted or inactive")
         }
     }
 
@@ -605,9 +617,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun rollbackBatch(batchId: Long) {
         viewModelScope.launch {
             _isBusy.value = true
-            withContext(Dispatchers.IO) { repo.rollbackImportBatch(batchId) }
+            val ok = withContext(Dispatchers.IO) { repo.rollbackImportBatch(batchId) }
             _isBusy.value = false
-            notify("Import batch rolled back cleanly")
+            notify(if (ok) "Import batch rolled back cleanly" else "Batch already rolled back")
         }
     }
 
@@ -616,9 +628,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _isBusy.value = true
             val ok = withContext(Dispatchers.IO) {
-                val json = ExportBackupManager.buildJsonBackup(db, passphrase)
-                ExportBackupManager.writeToUri(getApplication(), uri) { out ->
-                    out.write(json.toByteArray(Charsets.UTF_8))
+                try {
+                    val json = ExportBackupManager.buildJsonBackup(db, passphrase)
+                    ExportBackupManager.writeToUri(getApplication(), uri) { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                } catch (_: Exception) {
+                    false
                 }
             }
             if (ok) {

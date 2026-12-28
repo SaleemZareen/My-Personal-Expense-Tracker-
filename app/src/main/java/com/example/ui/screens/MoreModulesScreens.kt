@@ -44,7 +44,7 @@ fun MoreHubScreen(
     val moreItems = listOf(
         Triple(MoreRoute.CATEGORIES, Icons.Rounded.Category, "Income & expense taxonomy"),
         Triple(MoreRoute.BUDGETS, Icons.Rounded.PieChart, "Spending limits & alerts"),
-        Triple(MoreRoute.GOALS, Icons.Rounded.Savings, "Track targets & contributions"),
+        Triple(MoreRoute.GOALS, Icons.Rounded.Diamond, "Track targets & contributions"),
         Triple(MoreRoute.DEBTS, Icons.Rounded.Handshake, "Borrowed & lent balances"),
         Triple(MoreRoute.RECURRING, Icons.Rounded.Repeat, "Scheduled bills & salary"),
         Triple(MoreRoute.CONTACTS, Icons.Rounded.People, "People linked to debts"),
@@ -163,7 +163,13 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             )
         }
         items(filtered, key = { it.id }) { cat ->
-            val spent = transactions.filter { it.categoryId == cat.id }.sumOf { it.amount }
+            val spent = transactions.filter {
+                it.categoryId == cat.id &&
+                    it.type != TransactionType.TRANSFER &&
+                    it.type != TransactionType.ADJUSTMENT &&
+                    ((cat.type == CategoryType.INCOME && it.type == TransactionType.INCOME) ||
+                        (cat.type == CategoryType.EXPENSE && (it.type == TransactionType.EXPENSE || it.type == TransactionType.REFUND)))
+            }.sumOf { if (it.type == TransactionType.REFUND) -it.amount else it.amount }.coerceAtLeast(0.0)
             val accent = CategoryIcons.colorFromHex(cat.colorHex)
             MilkyCard(cornerRadius = 18.dp, onClick = { editing = cat }) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -314,8 +320,8 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     Spacer(modifier = Modifier.height(10.dp))
                     SkeuoProgressBar(
                         progress = bs.progress,
-                        colorStart = if (bs.isOverspent) Color(0xFFEF4444) else GlassPurpleBright,
-                        colorEnd = if (bs.isOverspent) ExpenseRed else GlassPurpleCore,
+                        colorStart = if (bs.isOverspent) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
+                        colorEnd = if (bs.isOverspent) ExpenseRed else Color(0xFFBCC4D6),
                         height = 14.dp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -411,7 +417,7 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         if (goals.isEmpty()) {
             item {
                 SkeuoEmptyState(
-                    icon = Icons.Rounded.Savings,
+                    icon = Icons.Rounded.Diamond,
                     title = "No savings goals yet",
                     message = "Save toward an Emergency Fund, Umrah, Car, or Home with progress tracking.",
                     actionLabel = "Create Goal",
@@ -431,7 +437,7 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         else SkeuoBadge("${String.format("%.0f", pct * 100)}%", GlassPurpleDeep, GlassPurpleSoft)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    SkeuoProgressBar(pct, colorStart = Color(0xFF22C55E), colorEnd = GlassPurpleCore, height = 14.dp)
+                    SkeuoProgressBar(pct, colorStart = Color(0xFFECEFF6), colorEnd = Color(0xFFBCC4D6), height = 14.dp)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         "${Formatters.formatAmount(goal.currentAmount, sym, fmt, false)} of ${Formatters.formatAmount(goal.targetAmount, sym, fmt, false)}",

@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.crypto.Cipher
@@ -34,7 +35,8 @@ data class RestoreSummary(
 
 object ExportBackupManager {
 
-    private const val BACKUP_VERSION = 1
+    private const val BACKUP_VERSION = 2
+    private const val DEFAULT_PBKDF2_ITERATIONS = 100_000
 
     suspend fun buildJsonBackup(db: AppDatabase, passphrase: String? = null): String {
         val root = JSONObject()
@@ -50,6 +52,9 @@ object ExportBackupManager {
                     put("openingBalance", a.openingBalance); put("currentBalance", a.currentBalance)
                     put("currency", a.currency); put("notes", a.notes); put("isArchived", a.isArchived)
                     put("sourceClosingBalance", a.sourceClosingBalance ?: JSONObject.NULL)
+                    put("sourceTitle", a.sourceTitle ?: JSONObject.NULL)
+                    put("importBatchId", a.importBatchId ?: JSONObject.NULL)
+                    put("isDemoData", a.isDemoData); put("createdAt", a.createdAt)
                 })
             }
         })
@@ -59,6 +64,9 @@ object ExportBackupManager {
                     put("id", c.id); put("name", c.name); put("parentId", c.parentId ?: JSONObject.NULL)
                     put("type", c.type); put("iconKey", c.iconKey); put("colorHex", c.colorHex)
                     put("monthlyBudget", c.monthlyBudget); put("isArchived", c.isArchived)
+                    put("sourceTitle", c.sourceTitle ?: JSONObject.NULL)
+                    put("importBatchId", c.importBatchId ?: JSONObject.NULL)
+                    put("isDemoData", c.isDemoData)
                 })
             }
         })
@@ -69,10 +77,24 @@ object ExportBackupManager {
                     put("signedSourceAmount", t.signedSourceAmount ?: JSONObject.NULL)
                     put("dateMillis", t.dateMillis); put("timeText", t.timeText)
                     put("accountId", t.accountId); put("toAccountId", t.toAccountId ?: JSONObject.NULL)
-                    put("categoryId", t.categoryId ?: JSONObject.NULL); put("description", t.description)
-                    put("notes", t.notes); put("tags", t.tags); put("event", t.event); put("place", t.place)
+                    put("categoryId", t.categoryId ?: JSONObject.NULL); put("subcategoryName", t.subcategoryName)
+                    put("description", t.description); put("notes", t.notes); put("tags", t.tags)
+                    put("event", t.event); put("place", t.place); put("attachmentUri", t.attachmentUri)
+                    put("travelCurrencyRate", t.travelCurrencyRate ?: JSONObject.NULL)
+                    put("travelCurrencySymbol", t.travelCurrencySymbol)
+                    put("travelCurrencyAmount", t.travelCurrencyAmount ?: JSONObject.NULL)
+                    put("travelLocation", t.travelLocation); put("travelDate", t.travelDate)
+                    put("recurringRuleId", t.recurringRuleId ?: JSONObject.NULL)
+                    put("contactId", t.contactId ?: JSONObject.NULL)
+                    put("debtId", t.debtId ?: JSONObject.NULL)
+                    put("goalId", t.goalId ?: JSONObject.NULL)
+                    put("isSplitChild", t.isSplitChild)
+                    put("splitParentId", t.splitParentId ?: JSONObject.NULL)
                     put("transferGroupId", t.transferGroupId ?: JSONObject.NULL)
                     put("sourceVoucherType", t.sourceVoucherType)
+                    put("importBatchId", t.importBatchId ?: JSONObject.NULL)
+                    put("isDemoData", t.isDemoData)
+                    put("createdAt", t.createdAt); put("updatedAt", t.updatedAt)
                 })
             }
         })
@@ -82,7 +104,7 @@ object ExportBackupManager {
                     put("id", b.id); put("name", b.name); put("categoryId", b.categoryId ?: JSONObject.NULL)
                     put("limitAmount", b.limitAmount); put("periodType", b.periodType)
                     put("startDateMillis", b.startDateMillis); put("endDateMillis", b.endDateMillis)
-                    put("notes", b.notes); put("isActive", b.isActive)
+                    put("notes", b.notes); put("isActive", b.isActive); put("isDemoData", b.isDemoData)
                 })
             }
         })
@@ -91,7 +113,19 @@ object ExportBackupManager {
                 put(JSONObject().apply {
                     put("id", g.id); put("name", g.name); put("targetAmount", g.targetAmount)
                     put("currentAmount", g.currentAmount); put("targetDateMillis", g.targetDateMillis)
-                    put("description", g.description); put("colorHex", g.colorHex); put("isCompleted", g.isCompleted)
+                    put("description", g.description); put("colorHex", g.colorHex); put("iconKey", g.iconKey)
+                    put("isCompleted", g.isCompleted); put("isDemoData", g.isDemoData); put("createdAt", g.createdAt)
+                })
+            }
+        })
+        payload.put("goalMovements", JSONArray().apply {
+            db.goalDao().getAllMovements().forEach { m ->
+                put(JSONObject().apply {
+                    put("id", m.id); put("goalId", m.goalId); put("amount", m.amount)
+                    put("type", m.type); put("dateMillis", m.dateMillis); put("note", m.note)
+                    put("accountId", m.accountId ?: JSONObject.NULL)
+                    put("transactionId", m.transactionId ?: JSONObject.NULL)
+                    put("isDemoData", m.isDemoData)
                 })
             }
         })
@@ -100,6 +134,7 @@ object ExportBackupManager {
                 put(JSONObject().apply {
                     put("id", c.id); put("name", c.name); put("phone", c.phone)
                     put("email", c.email); put("notes", c.notes)
+                    put("isDemoData", c.isDemoData); put("createdAt", c.createdAt)
                 })
             }
         })
@@ -111,6 +146,41 @@ object ExportBackupManager {
                     put("principalAmount", d.principalAmount); put("repaidAmount", d.repaidAmount)
                     put("dueDateMillis", d.dueDateMillis ?: JSONObject.NULL)
                     put("description", d.description); put("isSettled", d.isSettled)
+                    put("isDemoData", d.isDemoData); put("createdAt", d.createdAt)
+                })
+            }
+        })
+        payload.put("debtRepayments", JSONArray().apply {
+            db.debtDao().getAllRepayments().forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id); put("debtId", r.debtId); put("amount", r.amount)
+                    put("dateMillis", r.dateMillis); put("accountId", r.accountId ?: JSONObject.NULL)
+                    put("note", r.note); put("transactionId", r.transactionId ?: JSONObject.NULL)
+                    put("isDemoData", r.isDemoData)
+                })
+            }
+        })
+        payload.put("recurringRules", JSONArray().apply {
+            db.recurringDao().getAll().forEach { rr ->
+                put(JSONObject().apply {
+                    put("id", rr.id); put("title", rr.title); put("type", rr.type)
+                    put("amount", rr.amount); put("accountId", rr.accountId)
+                    put("toAccountId", rr.toAccountId ?: JSONObject.NULL)
+                    put("categoryId", rr.categoryId ?: JSONObject.NULL)
+                    put("frequency", rr.frequency); put("intervalDays", rr.intervalDays)
+                    put("nextDueDateMillis", rr.nextDueDateMillis); put("description", rr.description)
+                    put("isActive", rr.isActive); put("lastGeneratedAt", rr.lastGeneratedAt ?: JSONObject.NULL)
+                    put("isDemoData", rr.isDemoData)
+                })
+            }
+        })
+        payload.put("reconciliations", JSONArray().apply {
+            db.reconciliationDao().getAll().forEach { rec ->
+                put(JSONObject().apply {
+                    put("id", rec.id); put("accountId", rec.accountId)
+                    put("previousBalance", rec.previousBalance); put("newBalance", rec.newBalance)
+                    put("difference", rec.difference); put("reason", rec.reason)
+                    put("reconciledAt", rec.reconciledAt)
                 })
             }
         })
@@ -120,9 +190,10 @@ object ExportBackupManager {
         root.put("checksum", checksum)
 
         if (!passphrase.isNullOrBlank()) {
-            val encrypted = encryptAesGcm(payloadString, passphrase)
+            val encrypted = encryptAesGcm(payloadString, passphrase, DEFAULT_PBKDF2_ITERATIONS)
             root.put("encrypted", true)
             root.put("cipher", "AES-256-GCM+PBKDF2")
+            root.put("iterations", DEFAULT_PBKDF2_ITERATIONS)
             root.put("salt", encrypted.first)
             root.put("iv", encrypted.second)
             root.put("payload", encrypted.third)
@@ -134,23 +205,51 @@ object ExportBackupManager {
     }
 
     suspend fun restoreFromJson(db: AppDatabase, rawText: String, passphrase: String? = null): RestoreSummary {
+        require(rawText.isNotBlank()) { "Backup file is empty." }
         val root = JSONObject(rawText)
+        require(root.optString("app") == "My Finance Manager") {
+            "Invalid backup format: unrecognized application signature."
+        }
         val isEncrypted = root.optBoolean("encrypted", false)
         val payloadString = if (isEncrypted) {
             require(!passphrase.isNullOrBlank()) { "Passphrase required to decrypt this backup." }
+            val iterations = root.optInt("iterations", 65536).coerceAtLeast(10000)
             decryptAesGcm(
                 saltB64 = root.getString("salt"),
                 ivB64 = root.getString("iv"),
                 cipherB64 = root.getString("payload"),
-                passphrase = passphrase
+                passphrase = passphrase,
+                iterations = iterations
             )
         } else {
             root.getJSONObject("payload").toString()
         }
 
         val expectedChecksum = root.optString("checksum", "")
-        val checksumValid = expectedChecksum.isEmpty() || sha256(payloadString) == expectedChecksum
+        if (expectedChecksum.isNotEmpty()) {
+            val actualChecksum = sha256(payloadString)
+            if (!MessageDigest.isEqual(actualChecksum.toByteArray(Charsets.UTF_8), expectedChecksum.toByteArray(Charsets.UTF_8))) {
+                throw SecurityException("Backup integrity check failed: checksum mismatch. Existing data was not modified.")
+            }
+        }
+        val checksumValid = true
         val payload = JSONObject(payloadString)
+        require(payload.has("accounts") && payload.has("transactions")) {
+            "Invalid backup payload: missing required accounts or transactions tables."
+        }
+
+        // Pre-validate all entity JSON before wiping existing database
+        val accArr = payload.optJSONArray("accounts") ?: JSONArray()
+        val catArr = payload.optJSONArray("categories") ?: JSONArray()
+        val txArr = payload.optJSONArray("transactions") ?: JSONArray()
+        val budgetArr = payload.optJSONArray("budgets") ?: JSONArray()
+        val goalArr = payload.optJSONArray("goals") ?: JSONArray()
+        val goalMovArr = payload.optJSONArray("goalMovements") ?: JSONArray()
+        val contactArr = payload.optJSONArray("contacts") ?: JSONArray()
+        val debtArr = payload.optJSONArray("debts") ?: JSONArray()
+        val debtRepArr = payload.optJSONArray("debtRepayments") ?: JSONArray()
+        val recurringArr = payload.optJSONArray("recurringRules") ?: JSONArray()
+        val recArr = payload.optJSONArray("reconciliations") ?: JSONArray()
 
         return db.withTransaction {
             db.transactionDao().deleteAll()
@@ -160,10 +259,11 @@ object ExportBackupManager {
             db.debtDao().deleteAllRepayments()
             db.debtDao().deleteAllDebts()
             db.contactDao().deleteAll()
+            db.recurringDao().deleteAll()
+            db.reconciliationDao().deleteAll()
             db.accountDao().deleteAll()
             db.categoryDao().deleteAll()
 
-            val accArr = payload.optJSONArray("accounts") ?: JSONArray()
             for (i in 0 until accArr.length()) {
                 val o = accArr.getJSONObject(i)
                 db.accountDao().insert(
@@ -176,12 +276,15 @@ object ExportBackupManager {
                         currency = o.optString("currency", "PKR"),
                         notes = o.optString("notes", ""),
                         isArchived = o.optBoolean("isArchived", false),
-                        sourceClosingBalance = if (o.isNull("sourceClosingBalance")) null else o.optDouble("sourceClosingBalance")
+                        sourceClosingBalance = if (o.isNull("sourceClosingBalance")) null else o.optDouble("sourceClosingBalance"),
+                        sourceTitle = if (o.isNull("sourceTitle")) null else o.optString("sourceTitle"),
+                        importBatchId = if (o.isNull("importBatchId")) null else o.optLong("importBatchId"),
+                        isDemoData = o.optBoolean("isDemoData", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
             }
 
-            val catArr = payload.optJSONArray("categories") ?: JSONArray()
             for (i in 0 until catArr.length()) {
                 val o = catArr.getJSONObject(i)
                 db.categoryDao().insert(
@@ -193,12 +296,14 @@ object ExportBackupManager {
                         iconKey = o.optString("iconKey", "category"),
                         colorHex = o.optString("colorHex", "#7C3AED"),
                         monthlyBudget = o.optDouble("monthlyBudget", 0.0),
-                        isArchived = o.optBoolean("isArchived", false)
+                        isArchived = o.optBoolean("isArchived", false),
+                        sourceTitle = if (o.isNull("sourceTitle")) null else o.optString("sourceTitle"),
+                        importBatchId = if (o.isNull("importBatchId")) null else o.optLong("importBatchId"),
+                        isDemoData = o.optBoolean("isDemoData", false)
                     )
                 )
             }
 
-            val txArr = payload.optJSONArray("transactions") ?: JSONArray()
             for (i in 0 until txArr.length()) {
                 val o = txArr.getJSONObject(i)
                 db.transactionDao().insert(
@@ -212,18 +317,34 @@ object ExportBackupManager {
                         accountId = o.optLong("accountId", 0),
                         toAccountId = if (o.isNull("toAccountId")) null else o.optLong("toAccountId"),
                         categoryId = if (o.isNull("categoryId")) null else o.optLong("categoryId"),
+                        subcategoryName = o.optString("subcategoryName", ""),
                         description = o.optString("description", ""),
                         notes = o.optString("notes", ""),
                         tags = o.optString("tags", ""),
                         event = o.optString("event", ""),
                         place = o.optString("place", ""),
+                        attachmentUri = o.optString("attachmentUri", ""),
+                        travelCurrencyRate = if (o.isNull("travelCurrencyRate")) null else o.optDouble("travelCurrencyRate"),
+                        travelCurrencySymbol = o.optString("travelCurrencySymbol", ""),
+                        travelCurrencyAmount = if (o.isNull("travelCurrencyAmount")) null else o.optDouble("travelCurrencyAmount"),
+                        travelLocation = o.optString("travelLocation", ""),
+                        travelDate = o.optString("travelDate", ""),
+                        recurringRuleId = if (o.isNull("recurringRuleId")) null else o.optLong("recurringRuleId"),
+                        contactId = if (o.isNull("contactId")) null else o.optLong("contactId"),
+                        debtId = if (o.isNull("debtId")) null else o.optLong("debtId"),
+                        goalId = if (o.isNull("goalId")) null else o.optLong("goalId"),
+                        isSplitChild = o.optBoolean("isSplitChild", false),
+                        splitParentId = if (o.isNull("splitParentId")) null else o.optLong("splitParentId"),
                         transferGroupId = if (o.isNull("transferGroupId")) null else o.optString("transferGroupId"),
-                        sourceVoucherType = o.optString("sourceVoucherType", "")
+                        sourceVoucherType = o.optString("sourceVoucherType", ""),
+                        importBatchId = if (o.isNull("importBatchId")) null else o.optLong("importBatchId"),
+                        isDemoData = o.optBoolean("isDemoData", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
                     )
                 )
             }
 
-            val budgetArr = payload.optJSONArray("budgets") ?: JSONArray()
             for (i in 0 until budgetArr.length()) {
                 val o = budgetArr.getJSONObject(i)
                 db.budgetDao().insert(
@@ -236,12 +357,12 @@ object ExportBackupManager {
                         startDateMillis = o.optLong("startDateMillis", 0),
                         endDateMillis = o.optLong("endDateMillis", 0),
                         notes = o.optString("notes", ""),
-                        isActive = o.optBoolean("isActive", true)
+                        isActive = o.optBoolean("isActive", true),
+                        isDemoData = o.optBoolean("isDemoData", false)
                     )
                 )
             }
 
-            val goalArr = payload.optJSONArray("goals") ?: JSONArray()
             for (i in 0 until goalArr.length()) {
                 val o = goalArr.getJSONObject(i)
                 db.goalDao().insertGoal(
@@ -253,12 +374,31 @@ object ExportBackupManager {
                         targetDateMillis = o.optLong("targetDateMillis", System.currentTimeMillis()),
                         description = o.optString("description", ""),
                         colorHex = o.optString("colorHex", "#7C3AED"),
-                        isCompleted = o.optBoolean("isCompleted", false)
+                        iconKey = o.optString("iconKey", "savings"),
+                        isCompleted = o.optBoolean("isCompleted", false),
+                        isDemoData = o.optBoolean("isDemoData", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
             }
 
-            val contactArr = payload.optJSONArray("contacts") ?: JSONArray()
+            for (i in 0 until goalMovArr.length()) {
+                val o = goalMovArr.getJSONObject(i)
+                db.goalDao().insertMovement(
+                    GoalMovementEntity(
+                        id = o.optLong("id", 0),
+                        goalId = o.getLong("goalId"),
+                        amount = o.optDouble("amount", 0.0),
+                        type = o.optString("type", "CONTRIBUTION"),
+                        dateMillis = o.optLong("dateMillis", System.currentTimeMillis()),
+                        note = o.optString("note", ""),
+                        accountId = if (o.isNull("accountId")) null else o.optLong("accountId"),
+                        transactionId = if (o.isNull("transactionId")) null else o.optLong("transactionId"),
+                        isDemoData = o.optBoolean("isDemoData", false)
+                    )
+                )
+            }
+
             for (i in 0 until contactArr.length()) {
                 val o = contactArr.getJSONObject(i)
                 db.contactDao().insert(
@@ -267,12 +407,13 @@ object ExportBackupManager {
                         name = o.getString("name"),
                         phone = o.optString("phone", ""),
                         email = o.optString("email", ""),
-                        notes = o.optString("notes", "")
+                        notes = o.optString("notes", ""),
+                        isDemoData = o.optBoolean("isDemoData", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
             }
 
-            val debtArr = payload.optJSONArray("debts") ?: JSONArray()
             for (i in 0 until debtArr.length()) {
                 val o = debtArr.getJSONObject(i)
                 db.debtDao().insertDebt(
@@ -285,7 +426,62 @@ object ExportBackupManager {
                         repaidAmount = o.optDouble("repaidAmount", 0.0),
                         dueDateMillis = if (o.isNull("dueDateMillis")) null else o.optLong("dueDateMillis"),
                         description = o.optString("description", ""),
-                        isSettled = o.optBoolean("isSettled", false)
+                        isSettled = o.optBoolean("isSettled", false),
+                        isDemoData = o.optBoolean("isDemoData", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+
+            for (i in 0 until debtRepArr.length()) {
+                val o = debtRepArr.getJSONObject(i)
+                db.debtDao().insertRepayment(
+                    DebtRepaymentEntity(
+                        id = o.optLong("id", 0),
+                        debtId = o.getLong("debtId"),
+                        amount = o.optDouble("amount", 0.0),
+                        dateMillis = o.optLong("dateMillis", System.currentTimeMillis()),
+                        accountId = if (o.isNull("accountId")) null else o.optLong("accountId"),
+                        note = o.optString("note", ""),
+                        transactionId = if (o.isNull("transactionId")) null else o.optLong("transactionId"),
+                        isDemoData = o.optBoolean("isDemoData", false)
+                    )
+                )
+            }
+
+            for (i in 0 until recurringArr.length()) {
+                val o = recurringArr.getJSONObject(i)
+                db.recurringDao().insert(
+                    RecurringRuleEntity(
+                        id = o.optLong("id", 0),
+                        title = o.getString("title"),
+                        type = o.getString("type"),
+                        amount = o.optDouble("amount", 0.0),
+                        accountId = o.getLong("accountId"),
+                        toAccountId = if (o.isNull("toAccountId")) null else o.optLong("toAccountId"),
+                        categoryId = if (o.isNull("categoryId")) null else o.optLong("categoryId"),
+                        frequency = o.optString("frequency", RecurrenceFrequency.MONTHLY),
+                        intervalDays = o.optInt("intervalDays", 30),
+                        nextDueDateMillis = o.optLong("nextDueDateMillis", System.currentTimeMillis()),
+                        description = o.optString("description", ""),
+                        isActive = o.optBoolean("isActive", true),
+                        lastGeneratedAt = if (o.isNull("lastGeneratedAt")) null else o.optLong("lastGeneratedAt"),
+                        isDemoData = o.optBoolean("isDemoData", false)
+                    )
+                )
+            }
+
+            for (i in 0 until recArr.length()) {
+                val o = recArr.getJSONObject(i)
+                db.reconciliationDao().insert(
+                    AccountReconciliationEntity(
+                        id = o.optLong("id", 0),
+                        accountId = o.getLong("accountId"),
+                        previousBalance = o.optDouble("previousBalance", 0.0),
+                        newBalance = o.optDouble("newBalance", 0.0),
+                        difference = o.optDouble("difference", 0.0),
+                        reason = o.optString("reason", ""),
+                        reconciledAt = o.optLong("reconciledAt", System.currentTimeMillis())
                     )
                 )
             }
@@ -323,7 +519,7 @@ object ExportBackupManager {
                 listOf(
                     tx.type,
                     Formatters.formatDate(tx.dateMillis, "yyyy-MM-dd"),
-                    String.format("%.2f", signed),
+                    String.format(Locale.US, "%.2f", signed),
                     tx.description,
                     catName,
                     accName,
@@ -348,7 +544,7 @@ object ExportBackupManager {
         val catMap = categories.associateBy { it.id }
 
         val actRows = mutableListOf(
-            listOf("Voucher Type", "Voucher Date", "Voucher Amount", "Description", "Category Name", "Account Name", "Tags", "Events", "Place")
+            listOf("Voucher Type", "Voucher Date", "Voucher Amount", "Description", "Category Name", "Account Name", "To Account", "Tags", "Events", "Place")
         )
         transactions.forEach { tx ->
             val signed = when (tx.type) {
@@ -360,10 +556,11 @@ object ExportBackupManager {
                 listOf(
                     tx.type,
                     Formatters.formatDate(tx.dateMillis, "yyyy-MM-dd"),
-                    String.format("%.2f", signed),
+                    String.format(Locale.US, "%.2f", signed),
                     tx.description,
                     tx.categoryId?.let { catMap[it]?.name }.orEmpty(),
                     accMap[tx.accountId]?.name.orEmpty(),
+                    tx.toAccountId?.let { accMap[it]?.name }.orEmpty(),
                     tx.tags,
                     tx.event,
                     tx.place
@@ -373,13 +570,26 @@ object ExportBackupManager {
 
         val accRows = mutableListOf(listOf("Title", "Opening Balance", "Balance Amount", "Closing Balance"))
         accounts.forEach { a ->
-            accRows.add(listOf(a.name, String.format("%.2f", a.openingBalance), String.format("%.2f", a.currentBalance), String.format("%.2f", a.currentBalance)))
+            accRows.add(
+                listOf(
+                    a.name,
+                    String.format(Locale.US, "%.2f", a.openingBalance),
+                    String.format(Locale.US, "%.2f", a.currentBalance),
+                    String.format(Locale.US, "%.2f", a.currentBalance)
+                )
+            )
         }
 
         val catRows = mutableListOf(listOf("Title", "Balance Amount", "Category Type"))
         categories.forEach { c ->
-            val sum = transactions.filter { it.categoryId == c.id }.sumOf { it.amount }
-            catRows.add(listOf(c.name, String.format("%.2f", sum), c.type))
+            val sum = transactions.filter {
+                it.categoryId == c.id &&
+                    it.type != TransactionType.TRANSFER &&
+                    it.type != TransactionType.ADJUSTMENT &&
+                    ((c.type == CategoryType.INCOME && it.type == TransactionType.INCOME) ||
+                        (c.type == CategoryType.EXPENSE && (it.type == TransactionType.EXPENSE || it.type == TransactionType.REFUND)))
+            }.sumOf { if (it.type == TransactionType.REFUND) -it.amount else it.amount }.coerceAtLeast(0.0)
+            catRows.add(listOf(c.name, String.format(Locale.US, "%.2f", sum), c.type))
         }
 
         ZipOutputStream(output).use { zos ->
@@ -453,77 +663,81 @@ object ExportBackupManager {
         rows: List<Triple<String, String, String>>
     ) {
         val doc = PdfDocument()
-        val pageWidth = 595
-        val pageHeight = 842
-        var pageNum = 1
-        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-        var canvas = page.canvas
+        try {
+            val pageWidth = 595
+            val pageHeight = 842
+            var pageNum = 1
+            var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+            var canvas = page.canvas
 
-        val titlePaint = Paint().apply {
-            color = Color.rgb(24, 24, 27)
-            textSize = 18f
-            isFakeBoldText = true
-            isAntiAlias = true
-        }
-        val accentPaint = Paint().apply {
-            color = Color.rgb(124, 58, 237)
-            textSize = 11f
-            isFakeBoldText = true
-            isAntiAlias = true
-        }
-        val bodyPaint = Paint().apply {
-            color = Color.rgb(39, 39, 42)
-            textSize = 10f
-            isAntiAlias = true
-        }
-        val mutedPaint = Paint().apply {
-            color = Color.rgb(113, 113, 122)
-            textSize = 9f
-            isAntiAlias = true
-        }
-        val linePaint = Paint().apply {
-            color = Color.rgb(228, 228, 231)
-            strokeWidth = 1f
-        }
-
-        var y = 52f
-        canvas.drawText("MY FINANCE MANAGER", 40f, y, accentPaint)
-        y += 22f
-        canvas.drawText(title, 40f, y, titlePaint)
-        y += 16f
-        canvas.drawText(subtitle, 40f, y, mutedPaint)
-        y += 18f
-        canvas.drawLine(40f, y, pageWidth - 40f, y, linePaint)
-        y += 22f
-
-        summaryLines.forEach { (k, v) ->
-            canvas.drawText(k, 40f, y, bodyPaint)
-            val vW = titlePaint.measureText(v).coerceAtMost(200f)
-            canvas.drawText(v, pageWidth - 40f - vW.coerceAtLeast(80f), y, Paint(bodyPaint).apply { isFakeBoldText = true })
-            y += 18f
-        }
-
-        y += 12f
-        canvas.drawLine(40f, y, pageWidth - 40f, y, linePaint)
-        y += 20f
-
-        rows.forEach { (col1, col2, col3) ->
-            if (y > pageHeight - 50f) {
-                doc.finishPage(page)
-                pageNum++
-                page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-                canvas = page.canvas
-                y = 48f
+            val titlePaint = Paint().apply {
+                color = Color.rgb(24, 24, 27)
+                textSize = 18f
+                isFakeBoldText = true
+                isAntiAlias = true
             }
-            canvas.drawText(col1.take(36), 40f, y, bodyPaint)
-            canvas.drawText(col2.take(26), 270f, y, mutedPaint)
-            canvas.drawText(col3.take(20), 445f, y, Paint(bodyPaint).apply { isFakeBoldText = true })
-            y += 17f
-        }
+            val accentPaint = Paint().apply {
+                color = Color.rgb(124, 58, 237)
+                textSize = 11f
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+            val bodyPaint = Paint().apply {
+                color = Color.rgb(39, 39, 42)
+                textSize = 10f
+                isAntiAlias = true
+            }
+            val mutedPaint = Paint().apply {
+                color = Color.rgb(113, 113, 122)
+                textSize = 9f
+                isAntiAlias = true
+            }
+            val linePaint = Paint().apply {
+                color = Color.rgb(228, 228, 231)
+                strokeWidth = 1f
+            }
 
-        doc.finishPage(page)
-        doc.writeTo(output)
-        doc.close()
+            var y = 52f
+            canvas.drawText("MY FINANCE MANAGER", 40f, y, accentPaint)
+            y += 22f
+            canvas.drawText(title, 40f, y, titlePaint)
+            y += 16f
+            canvas.drawText(subtitle, 40f, y, mutedPaint)
+            y += 18f
+            canvas.drawLine(40f, y, pageWidth - 40f, y, linePaint)
+            y += 22f
+
+            val boldBodyPaint = Paint(bodyPaint).apply { isFakeBoldText = true }
+            summaryLines.forEach { (k, v) ->
+                canvas.drawText(k, 40f, y, bodyPaint)
+                val vW = boldBodyPaint.measureText(v).coerceAtMost(220f)
+                canvas.drawText(v, pageWidth - 40f - vW, y, boldBodyPaint)
+                y += 18f
+            }
+
+            y += 12f
+            canvas.drawLine(40f, y, pageWidth - 40f, y, linePaint)
+            y += 20f
+
+            rows.forEach { (col1, col2, col3) ->
+                if (y > pageHeight - 50f) {
+                    doc.finishPage(page)
+                    pageNum++
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+                    canvas = page.canvas
+                    y = 48f
+                }
+                canvas.drawText(col1.take(36), 40f, y, bodyPaint)
+                canvas.drawText(col2.take(26), 270f, y, mutedPaint)
+                canvas.drawText(col3.take(20), 445f, y, boldBodyPaint)
+                y += 17f
+            }
+
+            doc.finishPage(page)
+            doc.writeTo(output)
+        } finally {
+            doc.close()
+        }
     }
 
     fun writeToUri(context: Context, uri: Uri, writer: (OutputStream) -> Unit): Boolean {
@@ -544,7 +758,11 @@ object ExportBackupManager {
     }
 
     private fun escCsv(value: String): String {
-        val escaped = value.replace("\"", "\"\"")
+        val isNumeric = value.toDoubleOrNull() != null
+        val neutralized = if (!isNumeric && value.isNotEmpty() && value.first() in charArrayOf('=', '+', '@', '\t', '\r')) {
+            "'$value"
+        } else value
+        val escaped = neutralized.replace("\"", "\"\"")
         return if (escaped.contains(',') || escaped.contains('"') || escaped.contains('\n')) "\"$escaped\"" else escaped
     }
 
@@ -572,10 +790,10 @@ object ExportBackupManager {
             .joinToString("") { "%02x".format(it) }
     }
 
-    private fun encryptAesGcm(plainText: String, passphrase: String): Triple<String, String, String> {
+    private fun encryptAesGcm(plainText: String, passphrase: String, iterations: Int): Triple<String, String, String> {
         val salt = ByteArray(16).apply { SecureRandom().nextBytes(this) }
         val iv = ByteArray(12).apply { SecureRandom().nextBytes(this) }
-        val keySpec = PBEKeySpec(passphrase.toCharArray(), salt, 65536, 256)
+        val keySpec = PBEKeySpec(passphrase.toCharArray(), salt, iterations, 256)
         val secretKey = SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(keySpec).encoded, "AES")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
@@ -587,11 +805,11 @@ object ExportBackupManager {
         )
     }
 
-    private fun decryptAesGcm(saltB64: String, ivB64: String, cipherB64: String, passphrase: String): String {
+    private fun decryptAesGcm(saltB64: String, ivB64: String, cipherB64: String, passphrase: String, iterations: Int): String {
         val salt = Base64.decode(saltB64, Base64.NO_WRAP)
         val iv = Base64.decode(ivB64, Base64.NO_WRAP)
         val cipherBytes = Base64.decode(cipherB64, Base64.NO_WRAP)
-        val keySpec = PBEKeySpec(passphrase.toCharArray(), salt, 65536, 256)
+        val keySpec = PBEKeySpec(passphrase.toCharArray(), salt, iterations, 256)
         val secretKey = SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(keySpec).encoded, "AES")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))

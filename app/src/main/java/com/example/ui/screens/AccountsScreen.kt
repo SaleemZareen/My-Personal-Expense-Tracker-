@@ -358,19 +358,30 @@ private fun AccountEditorDialog(
                         error = "Account name is required."
                         return@LiquidGlassButton
                     }
+                    val parsedOpening = if (opening.isBlank()) {
+                        existing?.openingBalance ?: 0.0
+                    } else {
+                        val n = opening.replace(",", "").toDoubleOrNull()
+                        if (n == null || !n.isFinite()) {
+                            error = "Enter a valid opening balance."
+                            return@LiquidGlassButton
+                        }
+                        n
+                    }
                     onSave(
                         AccountEntity(
                             id = existing?.id ?: 0L,
                             name = name.trim(),
                             type = type,
-                            openingBalance = opening.replace(",", "").toDoubleOrNull() ?: 0.0,
-                            currentBalance = existing?.currentBalance ?: (opening.replace(",", "").toDoubleOrNull() ?: 0.0),
+                            openingBalance = parsedOpening,
+                            currentBalance = existing?.currentBalance ?: parsedOpening,
                             currency = existing?.currency ?: defaultCurrency,
                             notes = notes.trim(),
                             isArchived = existing?.isArchived ?: false,
                             sourceClosingBalance = existing?.sourceClosingBalance,
                             sourceTitle = existing?.sourceTitle,
-                            importBatchId = existing?.importBatchId
+                            importBatchId = existing?.importBatchId,
+                            isDemoData = existing?.isDemoData ?: false
                         )
                     )
                 },

@@ -5,9 +5,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import android.util.Base64
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 private val Context.settingsDataStore by preferencesDataStore(name = "mfm_settings")
 
@@ -82,7 +86,7 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setPin(pin: String) {
         context.settingsDataStore.edit {
-            it[Keys.PIN_HASH] = if (pin.isBlank()) "" else sha256(pin)
+            it[Keys.PIN_HASH] = if (pin.isBlank()) "" else hashPinPbkdf2(pin)
         }
     }
 
@@ -96,11 +100,42 @@ class UserPreferences(private val context: Context) {
 
     fun verifyPin(pin: String, storedHash: String): Boolean {
         if (storedHash.isBlank()) return true
-        return sha256(pin) == storedHash
+        return verifyPinHash(pin, storedHash)
     }
 
-    private fun sha256(input: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
+    companion object {
+        private const val PBKDF2_ITERATIONS = 100_000
+
+        fun hashPinPbkdf2(pin: String): String {
+            val salt = ByteArray(16).apply { SecureRandom().nextBytes(this) }
+            val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
+            val derived = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            val saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP)
+            val hashB64 = Base64.encodeToString(derived, Base64.NO_WRAP)
+            return "v2\$${PBKDF2_ITERATIONS}\$${saltB64}\$${hashB64}"
+        }
+
+        fun verifyPinHash(pin: String, storedHash: String): Boolean {
+            if (storedHash.isBlank()) return true
+            return if (storedHash.startsWith("v2$")) {
+                val parts = storedHash.split("$")
+                if (parts.size != 4) return false
+                val iterations = parts[1].toIntOrNull() ?: return false
+                val salt = try { Base64.decode(parts[2], Base64.NO_WRAP) } catch (_: Exception) { return false }
+                val expected = try { Base64.decode(parts[3], Base64.NO_WRAP) } catch (_: Exception) { return false }
+                val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, expected.size * 8)
+                val actual = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+                MessageDigest.isEqual(actual, expected)
+            } else {
+                // Backward-compatible constant-time verification for legacy SHA-256 PIN hashes
+                val actualHex = sha256(pin)
+                MessageDigest.isEqual(actualHex.toByteArray(Charsets.UTF_8), storedHash.toByteArray(Charsets.UTF_8))
+            }
+        }
+
+        private fun sha256(input: String): String {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
     }
 }

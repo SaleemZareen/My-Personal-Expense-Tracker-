@@ -50,14 +50,14 @@ data class NetWorthPoint(
 )
 
 /**
- * Cohesive pure milky-white / soft iris-lavender monochromatic ramp (zero rainbow clutter!).
+ * Serene pure-white & cool porcelain-pearl monochromatic ramp (suited strictly with white).
  */
 private fun cohesiveIrisRamp(idx: Int): Triple<Color, Color, Color> = when (idx % 5) {
-    0 -> Triple(Color(0xFFAEA0FF), Color(0xFF7353EB), Color(0xFF4F32B8)) // Signature Iris
-    1 -> Triple(Color(0xFFCBBFFF), Color(0xFF9680F5), Color(0xFF6B55CC)) // Soft Violet
-    2 -> Triple(Color(0xFFE0DAFF), Color(0xFFB5A6F5), Color(0xFF8876D4)) // Mist Lavender
-    3 -> Triple(Color(0xFFF0ECFF), Color(0xFFCBC3EB), Color(0xFF9E94C4)) // Pearl Lilac
-    else -> Triple(Color(0xFFF9F8FE), Color(0xFFDCD8EC), Color(0xFFB2ABC9)) // Frosted Pearl
+    0 -> Triple(Color(0xFFFFFFFF), Color(0xFFE6EAF2), Color(0xFFBFC7D8)) // Sculpted Pearl
+    1 -> Triple(Color(0xFFFCFDFF), Color(0xFFDDE3EE), Color(0xFFAEB8CC)) // Frosted Mist
+    2 -> Triple(Color(0xFFF9FAFC), Color(0xFFD2D8E6), Color(0xFF9EA8BE)) // Cool Alabaster
+    3 -> Triple(Color(0xFFF5F7FA), Color(0xFFC8D0E0), Color(0xFF909BB2)) // Silver Linen
+    else -> Triple(Color(0xFFF2F4F8), Color(0xFFBCC5D7), Color(0xFF8490A8)) // Soft Slate Pearl
 }
 
 /**
@@ -92,8 +92,8 @@ fun IncomeExpenseBarChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFFEEEBF7), Color(0xFFFAF9FE))))
-                .border(1.dp, Color(0xFFDDD8EC), RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFF1F3F8), Color(0xFFFCFDFF))))
+                .border(1.dp, SoftWellBorder, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -125,7 +125,8 @@ fun IncomeExpenseBarChart(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) GlassPurpleSoft else Color.Transparent)
+                        .background(if (isSelected) Color(0xFFF4F6FA) else Color.Transparent)
+                        .border(if (isSelected) 0.9.dp else 0.dp, if (isSelected) PearlRim else Color.Transparent, RoundedCornerShape(12.dp))
                         .clickable { selectedIndex = idx }
                         .padding(horizontal = 4.dp, vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -136,23 +137,26 @@ fun IncomeExpenseBarChart(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        // Sculpted iris-purple bar for Income (cohesive white/purple system)
+                        // Sculpted bright pearl-white cylinder for Income (hairline green edge indicator)
                         Box(
                             modifier = Modifier
                                 .width(12.dp)
                                 .fillMaxHeight(max(0.06f, incFrac))
+                                .shadow(3.dp, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
                                 .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                                .background(Brush.horizontalGradient(listOf(GlassPurpleDeep, GlassPurpleBright, GlassPurpleTop)))
+                                .background(Brush.horizontalGradient(listOf(Color(0xFFE6ECE9), Color(0xFFFFFFFF), Color(0xFFEDF3F0))))
+                                .border(0.9.dp, IncomeGreen.copy(alpha = 0.45f), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        // Soft frosted pearl-silver bar for Expense
+                        // Soft cool-pearl cylinder for Expense (hairline muted red edge indicator)
                         Box(
                             modifier = Modifier
                                 .width(12.dp)
                                 .fillMaxHeight(max(0.06f, expFrac))
+                                .shadow(2.dp, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
                                 .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                                .background(Brush.horizontalGradient(listOf(Color(0xFFB5B0C7), Color(0xFFDAD6E8), Color(0xFFEFEDF7))))
-                                .border(0.6.dp, Color.White, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                .background(Brush.horizontalGradient(listOf(Color(0xFFEBE4E5), Color(0xFFFFFFFF), Color(0xFFF3ECEC))))
+                                .border(0.9.dp, ExpenseRed.copy(alpha = 0.42f), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -174,13 +178,13 @@ fun IncomeExpenseBarChart(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            GlassMarbleDot(GlassPurpleTop, GlassPurpleCore, GlassPurpleDeep, size = 10.dp)
+            GlassMarbleDot(OrbGreenLight, IncomeGreen, OrbGreenDeep, size = 10.dp)
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Income", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+            Text("Income", style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
             Spacer(modifier = Modifier.width(20.dp))
-            GlassMarbleDot(Color.White, Color(0xFFCFCBE0), Color(0xFF9F99B5), size = 10.dp)
+            GlassMarbleDot(OrbRedLight, ExpenseRed, OrbRedDeep, size = 10.dp)
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Expense", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+            Text("Expense", style = MaterialTheme.typography.labelSmall, color = ExpenseRed)
         }
     }
 }
@@ -207,7 +211,7 @@ fun CategoryDonutChart(
                     .size(106.dp)
                     .shadow(8.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
                     .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color.White, Color(0xFFEDEAF6))))
+                    .background(Brush.radialGradient(listOf(Color.White, Color(0xFFF1F3F8))))
                     .border(1.4.dp, Color.White, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -302,7 +306,7 @@ fun CategoryDonutChart(
                 }
             }
 
-            // Percentage labels inside wedges
+            // Percentage labels inside wedges (crisp charcoal on light porcelain wedges)
             val pieTotal = topSlices.sumOf { it.amount }
             var accumAngle = -90f
             topSlices.forEachIndexed { idx, s ->
@@ -314,7 +318,7 @@ fun CategoryDonutChart(
                     val yOff = (sin(midRad) * 39.0 - 4.0).dp
                     Text(
                         text = "$pct%",
-                        color = if (idx >= 3) InkPrimary else Color.White,
+                        color = if (idx == selectedIdx) GlassPurpleDeep else InkPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.offset(x = xOff, y = yOff)
@@ -330,7 +334,7 @@ fun CategoryDonutChart(
                     .size(44.dp)
                     .shadow(8.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
                     .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEDEAF6))))
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF1F3F8))))
                     .border(1.6.dp, Color.White, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -340,7 +344,7 @@ fun CategoryDonutChart(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Cohesive marble legend rows
+        // Cohesive porcelain marble legend rows
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -352,8 +356,8 @@ fun CategoryDonutChart(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) GlassPurpleSoft else Color.Transparent)
-                        .border(if (isSelected) 1.dp else 0.dp, if (isSelected) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
+                        .background(if (isSelected) Color(0xFFF5F7FB) else Color.Transparent)
+                        .border(if (isSelected) 1.dp else 0.dp, if (isSelected) PearlRim else Color.Transparent, RoundedCornerShape(12.dp))
                         .clickable { selectedIdx = idx }
                         .padding(horizontal = 6.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -363,7 +367,7 @@ fun CategoryDonutChart(
                     Text(
                         text = slice.categoryName,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = InkPrimary,
+                            color = if (isSelected) GlassPurpleDeep else InkPrimary,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 11.sp
                         ),
@@ -374,7 +378,7 @@ fun CategoryDonutChart(
                     Text(
                         text = Formatters.formatCompactAmount(slice.amount, currencySymbol),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = InkPrimary,
+                            color = if (isSelected) GlassPurpleDeep else InkPrimary,
                             fontFamily = NumericFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
@@ -416,7 +420,7 @@ fun TrendLineChart(
             val coords = points.mapIndexed { idx, p ->
                 Offset(idx * stepX, padY + chartH * (1f - ((p.value - minV) / span).toFloat()))
             }
-            drawLine(Color(0xFFE3DFEE), Offset(0f, size.height - padY), Offset(size.width, size.height - padY), strokeWidth = 1.dp.toPx())
+            drawLine(Color(0xFFE5E8F0), Offset(0f, size.height - padY), Offset(size.width, size.height - padY), strokeWidth = 1.dp.toPx())
             val linePath = Path().apply {
                 moveTo(coords.first().x, coords.first().y)
                 for (i in 1 until coords.size) {
@@ -432,11 +436,11 @@ fun TrendLineChart(
                 lineTo(coords.first().x, size.height)
                 close()
             }
-            drawPath(fillPath, Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.22f), Color.Transparent)))
-            drawPath(linePath, accentColor, style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(fillPath, Brush.verticalGradient(listOf(Color(0x18B5BECD), Color.Transparent)))
+            drawPath(linePath, accentColor.copy(alpha = 0.85f), style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round))
             coords.forEachIndexed { idx, c ->
                 drawCircle(Color.White, radius = if (idx == coords.lastIndex) 6.5.dp.toPx() else 4.dp.toPx(), center = c)
-                drawCircle(accentColor, radius = if (idx == coords.lastIndex) 4.dp.toPx() else 2.5.dp.toPx(), center = c)
+                drawCircle(accentColor, radius = if (idx == coords.lastIndex) 3.8.dp.toPx() else 2.4.dp.toPx(), center = c)
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -464,8 +468,8 @@ fun AccountDistributionBar(
                 .fillMaxWidth()
                 .height(14.dp)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFFE7E3F2), Color(0xFFFAF9FE))))
-                .border(1.dp, Color(0xFFDDD8EC), CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFFECEFF5), Color(0xFFFFFFFF))))
+                .border(1.dp, SoftWellBorder, CircleShape)
                 .padding(2.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {

@@ -4,6 +4,8 @@ import androidx.room.withTransaction
 import com.example.data.local.*
 import com.example.util.Formatters
 import kotlinx.coroutines.flow.Flow
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Calendar
 import java.util.UUID
 import kotlin.math.abs
@@ -18,6 +20,12 @@ class FinanceRepository(
     val db: AppDatabase,
     private val preferences: UserPreferences
 ) {
+    companion object {
+        fun roundMoney(value: Double): Double {
+            if (!value.isFinite()) return 0.0
+            return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
+        }
+    }
     val accounts: Flow<List<AccountEntity>> = db.accountDao().observeAll()
     val categories: Flow<List<CategoryEntity>> = db.categoryDao().observeAll()
     val transactions: Flow<List<TransactionEntity>> = db.transactionDao().observeAll()
@@ -60,15 +68,31 @@ class FinanceRepository(
 
     // ---- Accounts ----
     suspend fun saveAccount(account: AccountEntity): Long = db.withTransaction {
+        val cleanOpening = roundMoney(account.openingBalance)
         if (account.id == 0L) {
-            db.accountDao().insert(account.copy(currentBalance = account.openingBalance))
+            db.accountDao().insert(
+                account.copy(
+                    openingBalance = cleanOpening,
+                    currentBalance = cleanOpening
+                )
+            )
         } else {
             val existing = db.accountDao().getById(account.id)
             if (existing != null) {
-                val deltaOpening = account.openingBalance - existing.openingBalance
-                db.accountDao().update(account.copy(currentBalance = existing.currentBalance + deltaOpening))
+                val deltaOpening = cleanOpening - existing.openingBalance
+                db.accountDao().update(
+                    account.copy(
+                        openingBalance = cleanOpening,
+                        currentBalance = roundMoney(existing.currentBalance + deltaOpening)
+                    )
+                )
             } else {
-                db.accountDao().insert(account)
+                db.accountDao().insert(
+                    account.copy(
+                        openingBalance = cleanOpening,
+                        currentBalance = roundMoney(account.currentBalance)
+                    )
+                )
             }
             account.id
         }
@@ -91,16 +115,18 @@ class FinanceRepository(
     }
 
     suspend fun reconcileAccount(accountId: Long, targetBalance: Double, reason: String) = db.withTransaction {
+        require(targetBalance.isFinite()) { "Invalid reconciliation balance." }
         val account = db.accountDao().getById(accountId) ?: return@withTransaction
-        val diff = targetBalance - account.currentBalance
+        val cleanTarget = roundMoney(targetBalance)
+        val diff = roundMoney(cleanTarget - account.currentBalance)
         if (abs(diff) < 0.0001) return@withTransaction
 
-        db.accountDao().setBalance(accountId, targetBalance)
+        db.accountDao().setBalance(accountId, cleanTarget)
         db.reconciliationDao().insert(
             AccountReconciliationEntity(
                 accountId = accountId,
                 previousBalance = account.currentBalance,
-                newBalance = targetBalance,
+                newBalance = cleanTarget,
                 difference = diff,
                 reason = reason.ifBlank { "Manual balance reconciliation" }
             )
@@ -126,39 +152,60 @@ class FinanceRepository(
         db.categoryDao().update(category.copy(isArchived = archived))
     }
 
-    suspend fun deleteCategory(category: CategoryEntity) {
+    suspend fun deleteCategory(category: CategoryEntity) = db.withTransaction {
+        db.transactionDao().clearCategoryRefs(category.id)
+        db.budgetDao().clearCategoryRefs(category.id)
+        db.recurringDao().clearCategoryRefs(category.id)
         db.categoryDao().delete(category)
     }
 
     // ---- Transactions (ACID double-entry balance engine) ----
+    private suspend fun adjustAccountRounded(accountId: Long, delta: Double) {
+        val acc = db.accountDao().getById(accountId) ?: return
+        db.accountDao().setBalance(accountId, roundMoney(acc.currentBalance + delta))
+    }
+
     private suspend fun applyBalanceEffect(tx: TransactionEntity, multiplier: Double) {
-        val amt = abs(tx.amount) * multiplier
+        val amt = roundMoney(abs(tx.amount)) * multiplier
         when (tx.type) {
             TransactionType.INCOME, TransactionType.REFUND -> {
-                db.accountDao().adjustBalance(tx.accountId, amt)
+                adjustAccountRounded(tx.accountId, amt)
             }
             TransactionType.EXPENSE -> {
-                db.accountDao().adjustBalance(tx.accountId, -amt)
+                adjustAccountRounded(tx.accountId, -amt)
             }
             TransactionType.TRANSFER -> {
-                db.accountDao().adjustBalance(tx.accountId, -amt)
+                adjustAccountRounded(tx.accountId, -amt)
                 tx.toAccountId?.let { dest ->
-                    db.accountDao().adjustBalance(dest, amt)
+                    adjustAccountRounded(dest, amt)
                 }
             }
             TransactionType.ADJUSTMENT -> {
-                val signed = tx.signedSourceAmount ?: tx.amount
-                db.accountDao().adjustBalance(tx.accountId, signed * multiplier)
+                val signed = roundMoney(tx.signedSourceAmount ?: tx.amount)
+                adjustAccountRounded(tx.accountId, signed * multiplier)
+            }
+        }
+    }
+
+    private suspend fun validateTransaction(tx: TransactionEntity) {
+        require(tx.amount.isFinite() && abs(tx.amount) > 0.0) { "Transaction amount must be positive." }
+        require(tx.accountId > 0L && db.accountDao().getById(tx.accountId) != null) { "Valid source account required." }
+        if (tx.type == TransactionType.TRANSFER) {
+            val dest = tx.toAccountId
+            require(dest != null && dest != tx.accountId && db.accountDao().getById(dest) != null) {
+                "Transfer requires a distinct valid destination account."
             }
         }
     }
 
     suspend fun addTransaction(tx: TransactionEntity): Long = db.withTransaction {
+        validateTransaction(tx)
         val groupId = if (tx.type == TransactionType.TRANSFER && tx.transferGroupId.isNullOrBlank()) {
             UUID.randomUUID().toString()
         } else tx.transferGroupId
         val clean = tx.copy(
-            amount = abs(tx.amount),
+            amount = roundMoney(abs(tx.amount)),
+            signedSourceAmount = tx.signedSourceAmount?.let { roundMoney(it) },
             transferGroupId = groupId,
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
@@ -195,10 +242,12 @@ class FinanceRepository(
 
     suspend fun updateTransaction(updated: TransactionEntity) = db.withTransaction {
         val previous = db.transactionDao().getById(updated.id) ?: return@withTransaction
+        validateTransaction(updated)
         // Reverse old effect, apply new effect atomically
         applyBalanceEffect(previous, -1.0)
         val clean = updated.copy(
-            amount = abs(updated.amount),
+            amount = roundMoney(abs(updated.amount)),
+            signedSourceAmount = updated.signedSourceAmount?.let { roundMoney(it) },
             updatedAt = System.currentTimeMillis()
         )
         db.transactionDao().update(clean)
@@ -241,6 +290,12 @@ class FinanceRepository(
     // ---- Savings Goals ----
     suspend fun saveGoal(goal: SavingsGoalEntity): Long = db.goalDao().insertGoal(goal)
     suspend fun deleteGoal(goal: SavingsGoalEntity) = db.withTransaction {
+        // Reverse and remove any linked reserve adjustments so account balances stay exact
+        val linkedTxs = db.transactionDao().getByGoalId(goal.id)
+        linkedTxs.forEach { tx ->
+            applyBalanceEffect(tx, -1.0)
+            db.transactionDao().delete(tx)
+        }
         db.goalDao().deleteMovementsForGoal(goal.id)
         db.goalDao().deleteGoal(goal)
     }
@@ -253,17 +308,21 @@ class FinanceRepository(
         note: String
     ) = db.withTransaction {
         val goal = db.goalDao().getGoalById(goalId) ?: return@withTransaction
-        val absAmt = abs(amount)
-        val newAmount = if (isContribution) goal.currentAmount + absAmt else (goal.currentAmount - absAmt).coerceAtLeast(0.0)
+        val absAmt = roundMoney(abs(amount))
+        if (absAmt <= 0.0) return@withTransaction
+        val newAmount = roundMoney(
+            if (isContribution) goal.currentAmount + absAmt else (goal.currentAmount - absAmt).coerceAtLeast(0.0)
+        )
         var linkedTxId: Long? = null
         if (accountId != null) {
-            // Adjust account balance cleanly via transfer/reserve without distorting income/expense
-            db.accountDao().adjustBalance(accountId, if (isContribution) -absAmt else absAmt)
+            // Adjust account balance cleanly via reserve adjustment without distorting income/expense
+            val delta = if (isContribution) -absAmt else absAmt
+            adjustAccountRounded(accountId, delta)
             linkedTxId = db.transactionDao().insert(
                 TransactionEntity(
                     type = TransactionType.ADJUSTMENT,
                     amount = absAmt,
-                    signedSourceAmount = if (isContribution) -absAmt else absAmt,
+                    signedSourceAmount = delta,
                     dateMillis = System.currentTimeMillis(),
                     timeText = Formatters.formatTimeNow(),
                     accountId = accountId,
@@ -294,11 +353,56 @@ class FinanceRepository(
 
     // ---- Contacts ----
     suspend fun saveContact(contact: ContactEntity): Long = db.contactDao().insert(contact)
-    suspend fun deleteContact(contact: ContactEntity) = db.contactDao().delete(contact)
+    suspend fun deleteContact(contact: ContactEntity) = db.withTransaction {
+        db.debtDao().clearContactRefs(contact.id)
+        db.transactionDao().clearContactRefs(contact.id)
+        db.contactDao().delete(contact)
+    }
 
     // ---- Debts & Lending (no duplicate income/expense distortion) ----
-    suspend fun saveDebt(debt: DebtRecordEntity): Long = db.debtDao().insertDebt(debt)
+    suspend fun saveDebt(debt: DebtRecordEntity, accountId: Long? = null): Long = db.withTransaction {
+        val cleanPrincipal = roundMoney(abs(debt.principalAmount))
+        require(cleanPrincipal > 0.0) { "Debt/loan principal must be positive." }
+        val cleanDebt = debt.copy(
+            principalAmount = cleanPrincipal,
+            repaidAmount = roundMoney(debt.repaidAmount.coerceIn(0.0, cleanPrincipal))
+        )
+        val debtId = db.debtDao().insertDebt(cleanDebt)
+        if (debt.id == 0L && accountId != null && db.accountDao().getById(accountId) != null) {
+            // Borrowing (I_OWE): cash IN (+principal), liability UP.
+            // Lending (OWED_TO_ME): cash OUT (-principal), receivable UP.
+            // Recorded as ADJUSTMENT so income/expense reports are never distorted.
+            val delta = if (cleanDebt.direction == DebtDirection.I_OWE) cleanPrincipal else -cleanPrincipal
+            adjustAccountRounded(accountId, delta)
+            db.transactionDao().insert(
+                TransactionEntity(
+                    type = TransactionType.ADJUSTMENT,
+                    amount = cleanPrincipal,
+                    signedSourceAmount = delta,
+                    dateMillis = System.currentTimeMillis(),
+                    timeText = Formatters.formatTimeNow(),
+                    accountId = accountId,
+                    debtId = debtId,
+                    contactId = cleanDebt.contactId,
+                    description = if (cleanDebt.direction == DebtDirection.I_OWE) {
+                        "Borrowed from ${cleanDebt.personName}"
+                    } else {
+                        "Lent to ${cleanDebt.personName}"
+                    },
+                    notes = cleanDebt.description
+                )
+            )
+        }
+        debtId
+    }
+
     suspend fun deleteDebt(debt: DebtRecordEntity) = db.withTransaction {
+        // Reverse and remove all linked cash adjustments (both initial loan/borrowing and repayments)
+        val linkedTxs = db.transactionDao().getByDebtId(debt.id)
+        linkedTxs.forEach { tx ->
+            applyBalanceEffect(tx, -1.0)
+            db.transactionDao().delete(tx)
+        }
         db.debtDao().deleteRepaymentsForDebt(debt.id)
         db.debtDao().deleteDebt(debt)
     }
@@ -310,18 +414,23 @@ class FinanceRepository(
         note: String
     ) = db.withTransaction {
         val debt = db.debtDao().getDebtById(debtId) ?: return@withTransaction
-        val absAmt = abs(amount)
-        val newRepaid = (debt.repaidAmount + absAmt).coerceAtMost(debt.principalAmount)
+        val remaining = roundMoney((debt.principalAmount - debt.repaidAmount).coerceAtLeast(0.0))
+        if (remaining <= 0.0 || debt.isSettled) return@withTransaction
+        val requested = roundMoney(abs(amount))
+        if (requested <= 0.0) return@withTransaction
+        // Cap repayment strictly at remaining principal so cash & liability/receivable never drift
+        val appliedAmt = requested.coerceAtMost(remaining)
+        val newRepaid = roundMoney(debt.repaidAmount + appliedAmt)
         var linkedTxId: Long? = null
-        if (accountId != null) {
+        if (accountId != null && db.accountDao().getById(accountId) != null) {
             // Paying money I owe decreases my cash; receiving repayment increases my cash.
             // Uses ADJUSTMENT with signedSourceAmount so it never falsely inflates income/expenses.
-            val delta = if (debt.direction == DebtDirection.OWED_TO_ME) absAmt else -absAmt
-            db.accountDao().adjustBalance(accountId, delta)
+            val delta = if (debt.direction == DebtDirection.OWED_TO_ME) appliedAmt else -appliedAmt
+            adjustAccountRounded(accountId, delta)
             linkedTxId = db.transactionDao().insert(
                 TransactionEntity(
                     type = TransactionType.ADJUSTMENT,
-                    amount = absAmt,
+                    amount = appliedAmt,
                     signedSourceAmount = delta,
                     dateMillis = System.currentTimeMillis(),
                     timeText = Formatters.formatTimeNow(),
@@ -340,13 +449,13 @@ class FinanceRepository(
         db.debtDao().updateDebt(
             debt.copy(
                 repaidAmount = newRepaid,
-                isSettled = newRepaid >= debt.principalAmount - 0.01
+                isSettled = newRepaid >= debt.principalAmount - 0.005
             )
         )
         db.debtDao().insertRepayment(
             DebtRepaymentEntity(
                 debtId = debtId,
-                amount = absAmt,
+                amount = appliedAmt,
                 dateMillis = System.currentTimeMillis(),
                 accountId = accountId,
                 note = note,
@@ -363,48 +472,82 @@ class FinanceRepository(
         db.recurringDao().update(rule.copy(isActive = active))
     }
 
-    suspend fun executeRecurringRule(rule: RecurringRuleEntity) = db.withTransaction {
-        // Idempotent execution: prevents duplicate trigger within the same day/due window
+    suspend fun executeRecurringRule(rule: RecurringRuleEntity): Long? = db.withTransaction {
+        // Real idempotent execution: re-read authoritative rule state inside the DB transaction
+        val fresh = db.recurringDao().getById(rule.id) ?: return@withTransaction null
+        if (!fresh.isActive || fresh.nextDueDateMillis != rule.nextDueDateMillis) {
+            return@withTransaction null
+        }
+        if (fresh.type == TransactionType.TRANSFER &&
+            (fresh.toAccountId == null || fresh.toAccountId == fresh.accountId)
+        ) {
+            return@withTransaction null
+        }
+        val cleanAmt = roundMoney(abs(fresh.amount))
+        if (cleanAmt <= 0.0) return@withTransaction null
+
         val tx = TransactionEntity(
-            type = rule.type,
-            amount = abs(rule.amount),
-            dateMillis = rule.nextDueDateMillis,
+            type = fresh.type,
+            amount = cleanAmt,
+            dateMillis = fresh.nextDueDateMillis,
             timeText = Formatters.formatTimeNow(),
-            accountId = rule.accountId,
-            toAccountId = rule.toAccountId,
-            categoryId = rule.categoryId,
-            description = rule.title,
-            notes = rule.description.ifBlank { "Posted from recurring schedule" },
-            recurringRuleId = rule.id
+            accountId = fresh.accountId,
+            toAccountId = fresh.toAccountId,
+            transferGroupId = if (fresh.type == TransactionType.TRANSFER) UUID.randomUUID().toString() else null,
+            categoryId = fresh.categoryId,
+            description = fresh.title,
+            notes = fresh.description.ifBlank { "Posted from recurring schedule" },
+            recurringRuleId = fresh.id
         )
-        db.transactionDao().insert(tx)
+        val txId = db.transactionDao().insert(tx)
         applyBalanceEffect(tx, 1.0)
 
-        val cal = Calendar.getInstance().apply { timeInMillis = rule.nextDueDateMillis }
-        when (rule.frequency) {
+        val cal = Calendar.getInstance().apply { timeInMillis = fresh.nextDueDateMillis }
+        when (fresh.frequency) {
             RecurrenceFrequency.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
             RecurrenceFrequency.WEEKLY -> cal.add(Calendar.DAY_OF_YEAR, 7)
             RecurrenceFrequency.MONTHLY -> cal.add(Calendar.MONTH, 1)
             RecurrenceFrequency.YEARLY -> cal.add(Calendar.YEAR, 1)
-            RecurrenceFrequency.CUSTOM_DAYS -> cal.add(Calendar.DAY_OF_YEAR, rule.intervalDays.coerceAtLeast(1))
+            RecurrenceFrequency.CUSTOM_DAYS -> cal.add(Calendar.DAY_OF_YEAR, fresh.intervalDays.coerceAtLeast(1))
         }
         db.recurringDao().update(
-            rule.copy(
+            fresh.copy(
                 nextDueDateMillis = cal.timeInMillis,
                 lastGeneratedAt = System.currentTimeMillis()
             )
         )
+        txId
     }
 
-    // ---- Import Rollback ----
-    suspend fun rollbackImportBatch(batchId: Long) = db.withTransaction {
+    // ---- Import Rollback (idempotent & preserves accounts/categories with manual transactions) ----
+    suspend fun rollbackImportBatch(batchId: Long): Boolean = db.withTransaction {
+        val batch = db.importDao().getBatchById(batchId) ?: return@withTransaction false
+        if (batch.isRolledBack) return@withTransaction false
+
         val txs = db.transactionDao().getByBatch(batchId)
         txs.forEach { applyBalanceEffect(it, -1.0) }
         db.transactionDao().deleteByBatch(batchId)
-        db.accountDao().deleteByBatch(batchId)
-        db.categoryDao().deleteByBatch(batchId)
+
+        // Safely delete only batch-created accounts/categories that have zero remaining references
+        db.accountDao().getAll().filter { it.importBatchId == batchId }.forEach { acc ->
+            if (db.transactionDao().countByAccount(acc.id) == 0) {
+                db.accountDao().delete(acc)
+            }
+        }
+        val usedBudgetCatIds = db.budgetDao().getAll().mapNotNull { it.categoryId }.toSet()
+        val usedRecurringCatIds = db.recurringDao().getAll().mapNotNull { it.categoryId }.toSet()
+        db.categoryDao().getAll().filter { it.importBatchId == batchId }.forEach { cat ->
+            if (db.transactionDao().countByCategory(cat.id) == 0 &&
+                cat.id !in usedBudgetCatIds &&
+                cat.id !in usedRecurringCatIds
+            ) {
+                db.categoryDao().delete(cat)
+            }
+        }
+
         db.importDao().deleteRawRows(batchId)
         db.importDao().markRolledBack(batchId)
+        true
     }
 
     // ---- Demo Mode (explicitly separated with isDemoData = true) ----

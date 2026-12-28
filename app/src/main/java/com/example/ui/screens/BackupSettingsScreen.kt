@@ -197,7 +197,7 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("App PIN Lock", style = MaterialTheme.typography.bodyLarge)
-                        Text(if (settings.pinHash.isBlank()) "Disabled" else "Enabled (Local SHA-256 hash)", style = MaterialTheme.typography.bodySmall)
+                        Text(if (settings.pinHash.isBlank()) "Disabled" else "Enabled (Salted PBKDF2 hash)", style = MaterialTheme.typography.bodySmall)
                     }
                     SkeuoButton(if (settings.pinHash.isBlank()) "Enable" else "Change/Off", { showPinDialog = true }, height = 40.dp)
                 }
@@ -237,22 +237,32 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 
     if (showPinDialog) {
         var newPin by remember { mutableStateOf("") }
+        var pinError by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
             containerColor = MilkyWhite,
             shape = RoundedCornerShape(24.dp),
             title = { Text("Configure App PIN") },
             text = {
-                SkeuoTextField(
-                    value = newPin,
-                    onValueChange = { if (it.length <= 6 && it.all { ch -> ch.isDigit() }) newPin = it },
-                    label = "4–6 Digit PIN (blank to disable)",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkeuoTextField(
+                        value = newPin,
+                        onValueChange = { if (it.length <= 6 && it.all { ch -> ch.isDigit() }) { newPin = it; pinError = "" } },
+                        label = "4–6 Digit PIN (blank to disable)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    if (pinError.isNotEmpty()) {
+                        Text(pinError, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             },
             confirmButton = {
                 LiquidGlassButton("Save PIN", onClick = {
+                    if (newPin.isNotEmpty() && newPin.length < 4) {
+                        pinError = "PIN must be 4 to 6 digits (or leave blank to disable)."
+                        return@LiquidGlassButton
+                    }
                     vm.setPin(newPin)
                     showPinDialog = false
                 })

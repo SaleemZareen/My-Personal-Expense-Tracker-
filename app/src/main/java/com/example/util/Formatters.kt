@@ -1,11 +1,13 @@
 package com.example.util
 
 import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.round
 
 enum class PeriodFilter(val label: String) {
     TODAY("Today"),
@@ -47,12 +49,13 @@ object Formatters {
         if (hidden) return "$symbol ••••••"
         val isNegative = value < -0.0001
         val absVal = abs(value)
-        val hasFraction = showDecimals && abs(absVal - absVal.toLong()) > 0.004
+        val roundedCents = round(absVal * 100.0)
+        val hasFraction = showDecimals && (roundedCents % 100.0) != 0.0
         val formattedNumber = if (numberFormat == "PK") {
             formatSouthAsian(absVal, hasFraction)
         } else {
             val pattern = if (hasFraction) "#,##0.00" else "#,##0"
-            DecimalFormat(pattern).format(absVal)
+            DecimalFormat(pattern, DecimalFormatSymbols(Locale.US)).format(absVal)
         }
         val sign = when {
             isNegative -> "-"
@@ -219,8 +222,8 @@ object Formatters {
         if (cleaned.isEmpty()) return null
         // Check Excel serial date number
         val asDouble = cleaned.toDoubleOrNull()
-        if (asDouble != null && asDouble > 20000.0 && asDouble < 80000.0) {
-            // Excel epoch: 1899-12-30 UTC
+        if (asDouble != null && asDouble.isFinite() && asDouble > 20000.0 && asDouble < 80000.0) {
+            // Excel epoch: 1899-12-30 local noon to avoid DST boundary drift
             val cal = Calendar.getInstance().apply {
                 clear()
                 set(1899, Calendar.DECEMBER, 30, 12, 0, 0)
@@ -229,6 +232,9 @@ object Formatters {
             return cal.timeInMillis
         }
         val patterns = listOf(
+            "yyyy-MM-dd HH:mm:ss",
+            "dd/MM/yyyy HH:mm:ss",
+            "dd MMM yyyy HH:mm",
             "yyyy-MM-dd",
             "dd/MM/yyyy",
             "dd-MM-yyyy",
@@ -239,15 +245,12 @@ object Formatters {
             "dd-MMM-yyyy",
             "dd MMM, yyyy",
             "yyyy/MM/dd",
-            "yyyy-MM-dd HH:mm:ss",
-            "dd/MM/yyyy HH:mm:ss",
-            "dd MMM yyyy HH:mm",
             "EEE MMM dd HH:mm:ss zzz yyyy"
         )
         for (p in patterns) {
             try {
                 val sdf = SimpleDateFormat(p, Locale.US)
-                sdf.isLenient = true
+                sdf.isLenient = false
                 val parsed = sdf.parse(cleaned)
                 if (parsed != null) return parsed.time
             } catch (_: Exception) {

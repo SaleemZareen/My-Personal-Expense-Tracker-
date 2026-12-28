@@ -46,8 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "my_finance_manager.db"
-                ).fallbackToDestructiveMigration(true)
-                    .build()
+                ).build()
                     .also { INSTANCE = it }
             }
         }

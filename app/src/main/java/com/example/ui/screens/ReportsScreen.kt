@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,10 +72,11 @@ fun ReportsScreen(
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val catMap = remember(categories) { categories.associateBy { it.id } }
 
-    val periodTxs = remember(transactions, range, filterAccountId) {
+    val activeAccountFilter = if (reportType == ReportType.ACCOUNT_STATEMENT) filterAccountId else null
+    val periodTxs = remember(transactions, range, activeAccountFilter) {
         transactions.filter { tx ->
             tx.dateMillis in range.startMillis..range.endMillis &&
-                (filterAccountId == null || tx.accountId == filterAccountId || tx.toAccountId == filterAccountId)
+                (activeAccountFilter == null || tx.accountId == activeAccountFilter || tx.toAccountId == activeAccountFilter)
         }
     }
 
@@ -220,7 +222,7 @@ fun ReportsScreen(
                 val filteredRows = periodTxs.filter {
                     when (reportType) {
                         ReportType.INCOME -> it.type == TransactionType.INCOME
-                        ReportType.EXPENSE -> it.type == TransactionType.EXPENSE
+                        ReportType.EXPENSE -> it.type == TransactionType.EXPENSE || it.type == TransactionType.REFUND
                         else -> true
                     }
                 }
@@ -286,12 +288,13 @@ fun ReportsScreen(
                 } else {
                     items(yearData.entries.toList()) { (year, list) ->
                         val inc = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-                        val exp = list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                        val ref = list.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+                        val exp = (list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } - ref).coerceAtLeast(0.0)
                         MilkyCard(cornerRadius = 20.dp) {
                             Text("Year $year", style = MaterialTheme.typography.titleMedium)
                             Spacer(modifier = Modifier.height(6.dp))
                             ReportMetricLine("Income", Formatters.formatAmount(inc, sym, fmt, false, hidden = hide), IncomeGreen)
-                            ReportMetricLine("Expense", Formatters.formatAmount(exp, sym, fmt, false, hidden = hide), ExpenseRed)
+                            ReportMetricLine("Expense (net)", Formatters.formatAmount(exp, sym, fmt, false, hidden = hide), ExpenseRed)
                             ReportMetricLine("Net", Formatters.formatAmount(inc - exp, sym, fmt, false, hidden = hide), GlassPurpleCore)
                         }
                     }
@@ -316,8 +319,8 @@ fun ReportsScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             SkeuoProgressBar(
                                 bs.progress,
-                                colorStart = if (bs.isOverspent) ExpenseRed else GlassPurpleBright,
-                                colorEnd = if (bs.isOverspent) ExpenseRed else GlassPurpleCore
+                                colorStart = if (bs.isOverspent) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
+                                colorEnd = if (bs.isOverspent) ExpenseRed else Color(0xFFBCC4D6)
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(

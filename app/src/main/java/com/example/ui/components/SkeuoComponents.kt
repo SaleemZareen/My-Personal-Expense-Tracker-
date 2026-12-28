@@ -63,7 +63,7 @@ fun MilkyCanvasBackground(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFF6F7FD), Color(0xFFF0F2FA))
+                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFFAFAFC), Color(0xFFF4F6FA))
                 )
             ),
         content = content
@@ -126,16 +126,16 @@ fun MilkyCard(
             .background(
                 Brush.verticalGradient(
                     colors = if (pressed && onClick != null) {
-                        listOf(Color(0xFFE7EAF6), Color(0xFFFFFFFF))
+                        listOf(Color(0xFFECEFF4), Color(0xFFFFFFFF))
                     } else {
-                        listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FE), Color(0xFFE7EBF7))
+                        listOf(Color(0xFFFFFFFF), Color(0xFFF8F9FC), Color(0xFFECEFF5))
                     }
                 )
             )
             .border(
                 width = 1.5.dp,
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color.White, Color(0xFFD2D8EC))
+                    colors = listOf(Color.White, Color(0xFFD8DDE8))
                 ),
                 shape = outerShape
             )
@@ -149,21 +149,21 @@ fun MilkyCard(
                 .clip(innerShape)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFFAFBFD), Color(0xFFF1F4FC))
+                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFFCFDFF), Color(0xFFF4F6FA))
                     )
                 )
                 .drawBehind {
                     // Molded top inner white highlight rim
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.95f), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = 0.96f), Color.Transparent),
                             startY = 0f,
                             endY = size.height * 0.35f
                         ),
                         cornerRadius = CornerRadius(innerCorner.toPx(), innerCorner.toPx()),
                         style = Stroke(width = 1.6.dp.toPx())
                     )
-                    // Optional subtle glossy wave reflection matching Total Balance & Recent Transactions cards
+                    // Optional subtle glossy wave reflection matching hero cards
                     if (showGlossSwoosh) {
                         val swoosh = Path().apply {
                             moveTo(0f, size.height * 0.15f)
@@ -179,7 +179,7 @@ fun MilkyCard(
                         drawPath(
                             path = swoosh,
                             brush = Brush.linearGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.8f), Color(0xFFE8EDFA).copy(alpha = 0.45f)),
+                                colors = listOf(Color.White.copy(alpha = 0.85f), Color(0xFFECEFF5).copy(alpha = 0.42f)),
                                 start = Offset(0f, 0f),
                                 end = Offset(size.width, size.height * 0.55f)
                             )
@@ -188,7 +188,7 @@ fun MilkyCard(
                     // Bottom subtle concave shelf shadow inside the bezel
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0x186974A6)),
+                            colors = listOf(Color.Transparent, Color(0x14485266)),
                             startY = size.height * 0.82f,
                             endY = size.height
                         ),
@@ -198,7 +198,7 @@ fun MilkyCard(
                 .border(
                     width = 0.9.dp,
                     brush = Brush.verticalGradient(
-                        listOf(Color.White, Color(0xFFDDE2F1))
+                        listOf(Color.White, Color(0xFFE0E4EE))
                     ),
                     shape = innerShape
                 )
@@ -209,8 +209,8 @@ fun MilkyCard(
 }
 
 /**
- * 3D Water-Filled Glossy Jelly Orb (or Squircle) for rich tactile iconography
- * exactly like the green Income, red Expense, purple Net Saving, blue Bill, orange Shopping orbs.
+ * Pure white 3D crystal-pearl skeuomorphic dome (or squircle).
+ * Surface stays airy white porcelain; ONLY the inner icon glyph carries color.
  */
 @Composable
 fun LiquidOrbIcon(
@@ -231,51 +231,51 @@ fun LiquidOrbIcon(
         modifier = modifier
             .size(size)
             .shadow(
-                elevation = 8.dp,
+                elevation = 7.dp,
                 shape = shape,
-                ambientColor = coreColor.copy(alpha = 0.55f),
-                spotColor = deepColor.copy(alpha = 0.5f)
+                ambientColor = ShadowAmbient,
+                spotColor = ShadowKey
             )
             .clip(shape)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(lightColor, coreColor, deepColor),
+                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFF6F7FA), Color(0xFFE7EBF2)),
                     center = Offset(32f, 22f),
-                    radius = 120f
+                    radius = 125f
                 )
             )
             .drawWithContent {
-                // Bottom inner luminous caustic water glow
+                // Soft inner lower caustic bounce light inside the white crystal dome
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(lightColor.copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(this.size.width * 0.55f, this.size.height * 0.92f),
+                        colors = listOf(Color.White.copy(alpha = 0.72f), Color.Transparent),
+                        center = Offset(this.size.width * 0.55f, this.size.height * 0.9f),
                         radius = this.size.width * 0.55f
                     )
                 )
                 drawContent()
-                // Crisp top glossy water-drop crescent reflection
+                // Subtle glossy convex meniscus arc on top of the white pearl dome
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.08f)),
+                        colors = listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.04f)),
                         startY = 0f,
-                        endY = this.size.height * 0.44f
+                        endY = this.size.height * 0.42f
                     ),
-                    topLeft = Offset(this.size.width * 0.14f, this.size.height * 0.06f),
-                    size = Size(this.size.width * 0.72f, this.size.height * 0.34f),
+                    topLeft = Offset(this.size.width * 0.16f, this.size.height * 0.06f),
+                    size = Size(this.size.width * 0.68f, this.size.height * 0.32f),
                     cornerRadius = CornerRadius(cr.toPx(), cr.toPx())
                 )
-                // Tiny bright specular catchlight dot
+                // Pinpoint specular catchlight dot
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.85f),
-                    radius = this.size.width * 0.075f,
-                    center = Offset(this.size.width * 0.28f, this.size.height * 0.2f)
+                    color = Color.White.copy(alpha = 0.95f),
+                    radius = this.size.width * 0.065f,
+                    center = Offset(this.size.width * 0.28f, this.size.height * 0.19f)
                 )
             }
             .border(
-                width = 1.dp,
+                width = 1.15.dp,
                 brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.8f), deepColor.copy(alpha = 0.3f))
+                    listOf(Color.White, PearlRim)
                 ),
                 shape = shape
             ),
@@ -284,14 +284,14 @@ fun LiquidOrbIcon(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = coreColor,
             modifier = Modifier.size(iconSize)
         )
     }
 }
 
 /**
- * Tiny glossy 3D glass marble bead for chart legends & status dots.
+ * White porcelain micro-pearl bead with subtle colored rim & center glint for chart legends.
  */
 @Composable
 fun GlassMarbleDot(
@@ -304,23 +304,29 @@ fun GlassMarbleDot(
     Box(
         modifier = modifier
             .size(size)
-            .shadow(4.dp, CircleShape, ambientColor = coreColor.copy(alpha = 0.5f), spotColor = deepColor.copy(alpha = 0.45f))
+            .shadow(3.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(lightColor, coreColor, deepColor),
+                    colors = listOf(Color.White, Color(0xFFF3F5F9), Color(0xFFE6EAF2)),
                     center = Offset(8f, 6f),
                     radius = 30f
                 )
             )
             .drawBehind {
+                // Tiny colored center glint strictly inside the white pearl bead
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.82f),
-                    radius = this.size.width * 0.19f,
-                    center = Offset(this.size.width * 0.32f, this.size.height * 0.28f)
+                    color = coreColor.copy(alpha = 0.88f),
+                    radius = this.size.width * 0.23f,
+                    center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.9f),
+                    radius = this.size.width * 0.13f,
+                    center = Offset(this.size.width * 0.34f, this.size.height * 0.3f)
                 )
             }
-            .border(0.6.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+            .border(1.dp, coreColor.copy(alpha = 0.38f), CircleShape)
     )
 }
 
@@ -361,16 +367,16 @@ fun SkeuoButton(
             .clip(shape)
             .background(
                 if (pressed) {
-                    Brush.verticalGradient(listOf(Color(0xFFE3E7F4), Color(0xFFF8F9FE)))
+                    Brush.verticalGradient(listOf(Color(0xFFE9EDF4), Color(0xFFF9FAFC)))
                 } else {
-                    Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FD), Color(0xFFE3E7F4)))
+                    Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF7F8FC), Color(0xFFEAEFF6)))
                 }
             )
             .border(
                 width = 1.4.dp,
                 brush = Brush.verticalGradient(
-                    colors = if (pressed) listOf(Color(0xFFCED4E8), Color.White)
-                    else listOf(Color.White, Color(0xFFCCD2E6))
+                    colors = if (pressed) listOf(Color(0xFFD2D8E4), Color.White)
+                    else listOf(Color.White, Color(0xFFD4DAE6))
                 ),
                 shape = shape
             )
@@ -428,7 +434,8 @@ fun SkeuoButton(
 }
 
 /**
- * Water-Filled Glossy Purple Liquid-Glass Button (matches calculator +/−/÷/×/= keys and active Home tile!).
+ * Sculpted pure-white crystal glass primary button.
+ * Keeps the physical button milky white while tinting ONLY text, icon, and a hairline bevel edge.
  */
 @Composable
 fun LiquidGlassButton(
@@ -446,50 +453,51 @@ fun LiquidGlassButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.95f else 1f,
+        targetValue = if (pressed && enabled) 0.955f else 1f,
         animationSpec = spring(stiffness = 620f, dampingRatio = 0.65f),
         label = "glassScale"
     )
     val elev by animateDpAsState(
-        targetValue = if (pressed || !enabled) 3.dp else 12.dp,
+        targetValue = if (pressed || !enabled) 2.dp else 10.dp,
         label = "glassElev"
     )
     val view = LocalView.current
+    val contentTint = if (enabled) accentEnd else InkMuted
 
     Box(
         modifier = modifier
             .heightIn(min = height)
             .scale(scale)
-            .shadow(elev, shape, ambientColor = accentEnd.copy(alpha = 0.55f), spotColor = accentEnd.copy(alpha = 0.5f))
+            .shadow(elev, shape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
             .clip(shape)
             .background(
-                if (enabled) {
-                    Brush.verticalGradient(
-                        colors = listOf(accentStart, accentEnd.copy(alpha = 0.92f), accentEnd)
-                    )
+                if (!enabled) {
+                    Brush.verticalGradient(listOf(Color(0xFFF6F7FA), Color(0xFFECEFF5)))
+                } else if (pressed) {
+                    Brush.verticalGradient(listOf(Color(0xFFECEFF5), Color(0xFFFFFFFF)))
                 } else {
-                    Brush.verticalGradient(listOf(Color(0xFFC4B5FD), Color(0xFFA78BFA)))
+                    Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF8F9FC), Color(0xFFEDF0F6)))
                 }
             )
             .drawBehind {
-                // Bright water-filled meniscus top specular highlight
+                // Bright clear-glass meniscus top specular highlight
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (pressed) 0.25f else 0.58f),
-                            Color.White.copy(alpha = 0.06f)
+                            Color.White.copy(alpha = if (pressed) 0.45f else 0.94f),
+                            Color.White.copy(alpha = 0.08f)
                         ),
                         startY = 0f,
-                        endY = size.height * 0.52f
+                        endY = size.height * 0.5f
                     ),
                     topLeft = Offset(3.dp.toPx(), 2.dp.toPx()),
-                    size = Size(size.width - 6.dp.toPx(), size.height * 0.44f),
+                    size = Size(size.width - 6.dp.toPx(), size.height * 0.42f),
                     cornerRadius = CornerRadius((cornerRadius - 3.dp).toPx(), (cornerRadius - 3.dp).toPx())
                 )
-                // Glowing lower water caustic bounce rim
+                // Soft inner lower sheen rim
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, accentStart.copy(alpha = 0.55f)),
+                        colors = listOf(Color.Transparent, accentEnd.copy(alpha = if (enabled) 0.06f else 0.02f)),
                         startY = size.height * 0.72f,
                         endY = size.height
                     ),
@@ -497,16 +505,17 @@ fun LiquidGlassButton(
                 )
             }
             .border(
-                width = 1.4.dp,
+                width = 1.35.dp,
                 brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.85f), accentEnd.copy(alpha = 0.35f))
+                    if (enabled) listOf(Color.White, accentEnd.copy(alpha = 0.30f))
+                    else listOf(Color.White, PearlRim)
                 ),
                 shape = shape
             )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = ripple(color = Color.White.copy(alpha = 0.28f)),
+                indication = ripple(color = accentEnd.copy(alpha = 0.14f)),
                 role = Role.Button
             ) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -523,7 +532,7 @@ fun LiquidGlassButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = contentTint,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -531,7 +540,7 @@ fun LiquidGlassButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    color = Color.White,
+                    color = contentTint,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1,
@@ -579,23 +588,23 @@ fun SkeuoIconButton(
                 .size(visualSize)
                 .scale(scale)
                 .shadow(
-                    elevation = if (pressed) 2.dp else 9.dp,
+                    elevation = if (pressed) 2.dp else if (selected) 10.dp else 7.dp,
                     shape = CircleShape,
-                    ambientColor = if (selected) ShadowPurpleGlow else ShadowAmbient,
-                    spotColor = if (selected) ShadowPurpleGlow else ShadowKey
+                    ambientColor = ShadowAmbient,
+                    spotColor = ShadowKey
                 )
                 .clip(CircleShape)
                 .background(
                     if (selected) {
-                        Brush.verticalGradient(listOf(GlassPurpleTop, GlassPurpleCore, GlassPurpleDeep))
+                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F7FB), Color(0xFFE9ECF4)))
                     } else {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF3F5FC), Color(0xFFE3E7F4)))
+                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F8FB), Color(0xFFECEFF5)))
                     }
                 )
                 .drawBehind {
                     drawCircle(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = if (selected) 0.58f else 0.92f), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = 0.94f), Color.Transparent),
                             startY = 0f,
                             endY = size.height * 0.5f
                         ),
@@ -604,10 +613,10 @@ fun SkeuoIconButton(
                     )
                 }
                 .border(
-                    width = 1.4.dp,
+                    width = if (selected) 1.5.dp else 1.25.dp,
                     brush = Brush.verticalGradient(
-                        if (selected) listOf(Color.White.copy(alpha = 0.8f), GlassPurpleDeep)
-                        else listOf(Color.White, Color(0xFFCDD3E7))
+                        if (selected) listOf(Color.White, GlassPurpleCore.copy(alpha = 0.38f))
+                        else listOf(Color.White, Color(0xFFD5DAE6))
                     ),
                     shape = CircleShape
                 ),
@@ -616,7 +625,7 @@ fun SkeuoIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (selected) Color.White else tint,
+                tint = if (selected) GlassPurpleDeep else tint,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -624,7 +633,8 @@ fun SkeuoIconButton(
 }
 
 /**
- * Water-filled selection pill chip (raised glossy white unselected, water-filled purple selected).
+ * White-suited porcelain selection pill chip.
+ * Unselected & selected chips stay white; selected gains crisp water-edge depth and colored text/icon.
  * Strictly guarantees 48.dp minimum touch target height.
  */
 @Composable
@@ -638,8 +648,8 @@ fun SkeuoChip(
     val shape = RoundedCornerShape(20.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "chipScale")
-    val textColor by animateColorAsState(if (selected) Color.White else InkSecondary, label = "chipInk")
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "chipScale")
+    val textColor by animateColorAsState(if (selected) GlassPurpleDeep else InkSecondary, label = "chipInk")
     val view = LocalView.current
 
     Box(
@@ -660,23 +670,23 @@ fun SkeuoChip(
             modifier = Modifier
                 .scale(scale)
                 .shadow(
-                    elevation = if (pressed) 2.dp else if (selected) 10.dp else 7.dp,
+                    elevation = if (pressed) 2.dp else if (selected) 9.dp else 5.dp,
                     shape = shape,
-                    ambientColor = if (selected) ShadowPurpleGlow else ShadowAmbient,
-                    spotColor = if (selected) ShadowPurpleGlow else ShadowKey
+                    ambientColor = ShadowAmbient,
+                    spotColor = ShadowKey
                 )
                 .clip(shape)
                 .background(
                     if (selected) {
-                        Brush.verticalGradient(listOf(GlassPurpleTop, GlassPurpleCore, GlassPurpleDeep))
+                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F7FB), Color(0xFFECEFF6)))
                     } else {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF3F5FC), Color(0xFFE6EAF7)))
+                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF8F9FC), Color(0xFFF0F2F7)))
                     }
                 )
                 .drawBehind {
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = if (selected) 0.54f else 0.9f), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = 0.94f), Color.Transparent),
                             startY = 0f,
                             endY = size.height * 0.52f
                         ),
@@ -686,10 +696,10 @@ fun SkeuoChip(
                     )
                 }
                 .border(
-                    width = 1.2.dp,
+                    width = if (selected) 1.35.dp else 1.1.dp,
                     brush = Brush.verticalGradient(
-                        if (selected) listOf(Color.White.copy(alpha = 0.85f), GlassPurpleDeep.copy(alpha = 0.4f))
-                        else listOf(Color.White, Color(0xFFCDD3E7))
+                        if (selected) listOf(Color.White, GlassPurpleCore.copy(alpha = 0.36f))
+                        else listOf(Color.White, Color(0xFFD8DDE8))
                     ),
                     shape = shape
                 )
@@ -749,13 +759,13 @@ fun SkeuoTextField(
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFFE7EBF6), Color(0xFFF6F7FD), Color(0xFFFFFFFF))
+                        listOf(Color(0xFFECEFF5), Color(0xFFF8F9FC), Color(0xFFFFFFFF))
                     )
                 )
                 .border(
                     width = 1.2.dp,
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFFCDD3E7), Color.White)
+                        listOf(Color(0xFFD5DAE6), Color.White)
                     ),
                     shape = shape
                 )
@@ -803,14 +813,14 @@ fun SkeuoTextField(
 }
 
 /**
- * Recessed glass tube progress bar with glowing water-filled liquid column.
+ * Recessed porcelain glass tube progress bar with whisper-soft frosted pearl column.
  */
 @Composable
 fun SkeuoProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    colorStart: Color = GlassPurpleTop,
-    colorEnd: Color = GlassPurpleDeep,
+    colorStart: Color = Color(0xFFECEFF6),
+    colorEnd: Color = Color(0xFFBCC4D6),
     height: Dp = 14.dp
 ) {
     val clamped = progress.coerceIn(0f, 1f)
@@ -825,23 +835,26 @@ fun SkeuoProgressBar(
             .height(height)
             .clip(CircleShape)
             .background(
-                Brush.verticalGradient(listOf(Color(0xFFDDE2F1), Color(0xFFF3F5FC), Color.White))
+                Brush.verticalGradient(listOf(Color(0xFFE4E8F0), Color(0xFFF5F7FA), Color.White))
             )
-            .border(1.dp, Color(0xFFCDD3E7), CircleShape)
+            .border(1.dp, Color(0xFFD5DAE6), CircleShape)
             .padding(2.dp)
     ) {
         if (animated > 0.01f) {
+            val softStart = androidx.compose.ui.graphics.lerp(Color.White, colorStart, 0.24f)
+            val softEnd = androidx.compose.ui.graphics.lerp(Color(0xFFF1F3F8), colorEnd, 0.34f)
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(animated)
-                    .shadow(4.dp, CircleShape, ambientColor = colorEnd.copy(alpha = 0.45f), spotColor = colorEnd.copy(alpha = 0.4f))
+                    .shadow(3.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
                     .clip(CircleShape)
-                    .background(Brush.horizontalGradient(listOf(colorStart, colorEnd)))
+                    .background(Brush.horizontalGradient(listOf(softStart, softEnd)))
+                    .border(0.75.dp, colorEnd.copy(alpha = 0.38f), CircleShape)
                     .drawBehind {
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.65f), Color.Transparent),
+                                listOf(Color.White.copy(alpha = 0.82f), Color.Transparent),
                                 startY = 0f,
                                 endY = size.height * 0.55f
                             ),
@@ -854,7 +867,7 @@ fun SkeuoProgressBar(
 }
 
 /**
- * Glossy sculpted badge pill.
+ * Pure white glossy porcelain badge pill with subtle tinted rim and colored text.
  */
 @Composable
 fun SkeuoBadge(
@@ -867,8 +880,8 @@ fun SkeuoBadge(
         modifier = modifier
             .shadow(3.dp, RoundedCornerShape(12.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
             .clip(RoundedCornerShape(12.dp))
-            .background(Brush.verticalGradient(listOf(Color.White, backgroundColor)))
-            .border(1.dp, Color.White, RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F7FA))))
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(
@@ -953,11 +966,12 @@ data class NavDestinationItem(
 )
 
 /**
- * Pure milky-white sculpted Bottom Navigation Tray with REAL Metaball Merging / Gooey Liquid Merge physics:
- * - Every menu button holds a small stationary water droplet beneath its icon.
- * - Switching tabs glides the active water-filled droplet via spring physics.
- * - Passing/target stationary drops magnetically pull toward the moving drop, form a live liquid bridge,
- *   and merge smoothly into one glossy water sphere with top specular meniscus highlight!
+ * Pure milky-white sculpted Bottom Navigation Tray with a crystal-clear 3D WATER SURFACE TENSION
+ * meniscus dome floating RIGHT ON TOP of the selected menu item:
+ * - Switching tabs glides the transparent curved water dome with spring stretch physics.
+ * - Tiny clear dew beads rest near unselected items and form magnetic surface-tension bridges
+ *   as the water dome approaches and merges onto the selected item.
+ * - Only the active icon and label carry subtle accent color; the entire dock & lens stay crystal white.
  */
 @Composable
 fun SkeuoBottomBar(
@@ -970,11 +984,11 @@ fun SkeuoBottomBar(
     val selectedIndex = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(stiffness = 220f, dampingRatio = 0.60f),
-        label = "bottomMetaballPos"
+        animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
+        label = "bottomWaterLensPos"
     )
     val velocityApprox = kotlin.math.abs(selectedIndex.toFloat() - animatedIndex)
-    val stretchRatio = 1f + (velocityApprox * 0.16f).coerceAtMost(0.24f)
+    val stretchRatio = 1f + (velocityApprox * 0.16f).coerceAtMost(0.22f)
 
     Box(
         modifier = modifier
@@ -989,57 +1003,26 @@ fun SkeuoBottomBar(
                 .height(74.dp)
                 .shadow(14.dp, RoundedCornerShape(28.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
                 .clip(RoundedCornerShape(28.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF7F5FC), Color(0xFFEEEBF7))))
-                .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFFDAD5EB))), RoundedCornerShape(28.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF9FAFC), Color(0xFFF0F3F8))))
+                .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFFDCE1EA))), RoundedCornerShape(28.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             val count = items.size.coerceAtLeast(1)
             val slotW = constraints.maxWidth.toFloat() / count
             val trayH = constraints.maxHeight.toFloat()
-            val dropletY = trayH * 0.78f
+            val centerY = trayH * 0.5f
 
-            // Layer 1: Live 2D Metaball Merging water droplet track beneath all menu icons
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val anchors = (0 until count).map { idx ->
-                    Offset(idx * slotW + slotW / 2f, dropletY)
-                }
-                val activeX = animatedIndex * slotW + slotW / 2f
-
-                // Faint porcelain recessed channel guiding the liquid droplets
-                drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xFFE7E3F3), Color(0xFFFAF9FE))),
-                    topLeft = Offset(slotW * 0.25f, dropletY - 6.dp.toPx()),
-                    size = Size(size.width - slotW * 0.5f, 12.dp.toPx()),
-                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                )
-
-                drawMetaballDropletField(
-                    anchorCenters = anchors,
-                    activeCenter = Offset(activeX, dropletY),
-                    stationaryRadius = 4.2.dp.toPx(),
-                    activeRadius = 9.2.dp.toPx(),
-                    magneticReach = slotW * 1.18f,
-                    stretchRatio = stretchRatio,
-                    verticalAxis = false
-                )
-            }
-
-            // Layer 2: Tactile pure-white menu items floating smoothly above the droplets
+            // Layer 1: Pure-white menu items (icon + label magnified gently under the water lens)
             Row(
                 modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEachIndexed { idx, item ->
                     val active = idx == selectedIndex
                     val iconScale by animateFloatAsState(
-                        targetValue = if (active) 1.14f else 0.96f,
-                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.58f),
+                        targetValue = if (active) 1.10f else 0.96f,
+                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
                         label = "navIconBounce"
-                    )
-                    val iconOffsetY by animateDpAsState(
-                        targetValue = if (active) (-2).dp else 2.dp,
-                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.62f),
-                        label = "navIconLift"
                     )
                     val interactionSource = remember { MutableInteractionSource() }
 
@@ -1054,27 +1037,25 @@ fun SkeuoBottomBar(
                             ) {
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onSelect(item.id)
-                            }
-                            .padding(top = 6.dp),
-                        contentAlignment = Alignment.TopCenter
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.offset(y = iconOffsetY)
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.scale(iconScale)
                         ) {
                             Icon(
                                 imageVector = if (active) item.selectedIcon else item.icon,
                                 contentDescription = item.label,
                                 tint = if (active) GlassPurpleDeep else InkMuted,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .scale(iconScale)
+                                modifier = Modifier.size(22.dp)
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (active) GlassPurpleDeep else InkSecondary,
+                                    color = if (active) GlassPurpleDeep else InkMuted,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     fontSize = 10.sp
                                 ),
@@ -1084,12 +1065,31 @@ fun SkeuoBottomBar(
                     }
                 }
             }
+
+            // Layer 2 (ON TOP): Crystal-clear 3D water surface-tension dome over the selected item
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val anchors = (0 until count).map { idx ->
+                    Offset(idx * slotW + slotW / 2f, centerY)
+                }
+                val activeX = animatedIndex * slotW + slotW / 2f
+
+                drawClearWaterLensOverlay(
+                    anchorCenters = anchors,
+                    activeCenter = Offset(activeX, centerY),
+                    lensRadiusX = (slotW * 0.44f).coerceAtMost(42.dp.toPx()),
+                    lensRadiusY = (trayH * 0.46f).coerceAtMost(28.dp.toPx()),
+                    magneticReach = slotW * 1.18f,
+                    stretchRatio = stretchRatio,
+                    verticalAxis = false
+                )
+            }
         }
     }
 }
 
 /**
- * Adaptive tablet/foldable left navigation rail with vertical Metaball Merging water droplets.
+ * Adaptive tablet/foldable left navigation rail with crystal-clear 3D water surface-tension dome
+ * floating on top of the selected item.
  */
 @Composable
 fun SkeuoNavRail(
@@ -1102,7 +1102,7 @@ fun SkeuoNavRail(
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
-        label = "railMetaballPos"
+        label = "railWaterLensPos"
     )
     val stretchRatio = 1f + (kotlin.math.abs(selectedIndex.toFloat() - animatedIndex) * 0.16f).coerceAtMost(0.22f)
 
@@ -1110,36 +1110,25 @@ fun SkeuoNavRail(
         modifier = modifier
             .fillMaxHeight()
             .width(92.dp)
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F3FA))))
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FB))))
             .border(width = 1.dp, color = PearlRim)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-            .padding(vertical = 24.dp, horizontal = 6.dp)
+            .padding(vertical = 24.dp, horizontal = 8.dp)
     ) {
         val count = items.size.coerceAtLeast(1)
         val slotH = 68.dp
-        val totalH = with(androidx.compose.ui.platform.LocalDensity.current) { (slotH * count).toPx() }
-        val stepPx = totalH / count
-        val dropletX = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
-
-        Canvas(modifier = Modifier.fillMaxWidth().height(slotH * count)) {
-            val anchors = (0 until count).map { idx ->
-                Offset(dropletX, idx * stepPx + stepPx / 2f)
-            }
-            val activeY = animatedIndex * stepPx + stepPx / 2f
-            drawMetaballDropletField(
-                anchorCenters = anchors,
-                activeCenter = Offset(dropletX, activeY),
-                stationaryRadius = 3.8.dp.toPx(),
-                activeRadius = 7.6.dp.toPx(),
-                magneticReach = stepPx * 1.15f,
-                stretchRatio = stretchRatio,
-                verticalAxis = true
-            )
-        }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val stepPx = with(density) { slotH.toPx() }
+        val centerX = with(density) { constraints.maxWidth.toFloat() / 2f }
 
         Column(modifier = Modifier.fillMaxWidth()) {
             items.forEachIndexed { idx, item ->
                 val active = idx == selectedIndex
+                val iconScale by animateFloatAsState(
+                    targetValue = if (active) 1.08f else 0.96f,
+                    animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
+                    label = "railIconScale"
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1148,29 +1137,50 @@ fun SkeuoNavRail(
                             role = Role.Tab,
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() }
-                        ) { onSelect(item.id) }
-                        .padding(start = 16.dp),
+                        ) { onSelect(item.id) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = if (active) item.selectedIcon else item.icon,
-                        contentDescription = item.label,
-                        tint = if (active) GlassPurpleDeep else InkMuted,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (active) GlassPurpleDeep else InkSecondary,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 10.sp
-                        ),
-                        maxLines = 1
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.scale(iconScale)
+                    ) {
+                        Icon(
+                            imageVector = if (active) item.selectedIcon else item.icon,
+                            contentDescription = item.label,
+                            tint = if (active) GlassPurpleDeep else InkMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = if (active) GlassPurpleDeep else InkMuted,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 10.sp
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
+        }
+
+        // Clear 3D water surface-tension dome floating ON TOP of the active rail destination
+        Canvas(modifier = Modifier.fillMaxWidth().height(slotH * count)) {
+            val anchors = (0 until count).map { idx ->
+                Offset(centerX, idx * stepPx + stepPx / 2f)
+            }
+            val activeY = animatedIndex * stepPx + stepPx / 2f
+            drawClearWaterLensOverlay(
+                anchorCenters = anchors,
+                activeCenter = Offset(centerX, activeY),
+                lensRadiusX = (size.width * 0.46f).coerceAtMost(36.dp.toPx()),
+                lensRadiusY = (stepPx * 0.44f).coerceAtMost(29.dp.toPx()),
+                magneticReach = stepPx * 1.15f,
+                stretchRatio = stretchRatio,
+                verticalAxis = true
+            )
         }
     }
 }
