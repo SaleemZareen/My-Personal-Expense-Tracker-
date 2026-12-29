@@ -108,6 +108,9 @@ class FinanceRepository(
             CategoryEntity(name = "Wedding", type = CategoryType.EXPENSE, iconKey = "celebration", colorHex = "#5E569E"),
             CategoryEntity(name = "Mobile", type = CategoryType.EXPENSE, iconKey = "phone_android", colorHex = "#486581"),
             CategoryEntity(name = "Electronics", type = CategoryType.EXPENSE, iconKey = "devices", colorHex = "#525668"),
+            CategoryEntity(name = "Insurance", type = CategoryType.EXPENSE, iconKey = "security", colorHex = "#2C7A7B"),
+            CategoryEntity(name = "Committee", type = CategoryType.EXPENSE, iconKey = "groups", colorHex = "#5E569E"),
+            CategoryEntity(name = "Installment", type = CategoryType.EXPENSE, iconKey = "calendar_month", colorHex = "#8A6A3A"),
             CategoryEntity(name = "Other Expenses", type = CategoryType.EXPENSE, iconKey = "receipt_long", colorHex = "#64748B")
         )
 
@@ -820,6 +823,22 @@ class FinanceRepository(
     suspend fun saveReminder(reminder: ReminderEntity): Long = db.reminderDao().insert(reminder)
     suspend fun toggleReminderDone(reminder: ReminderEntity) {
         db.reminderDao().update(reminder.copy(isCompleted = !reminder.isCompleted))
+    }
+    /**
+     * Marks a reminder done; if it repeats (DAILY/WEEKLY/MONTHLY), also schedules the next occurrence.
+     */
+    suspend fun completeReminderAndAdvance(reminder: ReminderEntity): Long? = db.withTransaction {
+        db.reminderDao().update(reminder.copy(isCompleted = true))
+        val nextDue = AccountingEngine.nextReminderDueMillis(reminder.dateMillis, reminder.recurrence)
+            ?: return@withTransaction null
+        db.reminderDao().insert(
+            reminder.copy(
+                id = 0L,
+                dateMillis = nextDue,
+                isCompleted = false,
+                createdAt = System.currentTimeMillis()
+            )
+        )
     }
     suspend fun deleteReminder(reminder: ReminderEntity) = db.reminderDao().delete(reminder)
 

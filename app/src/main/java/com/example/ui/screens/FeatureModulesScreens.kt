@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.*
 import com.example.ui.components.*
@@ -73,6 +74,8 @@ private fun FeatureSubHeader(title: String, onBack: () -> Unit, trailing: @Compo
 fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     BackHandler { vm.navigateMore(MoreRoute.HUB) }
     val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
 
     val todayCal = remember { Calendar.getInstance() }
@@ -80,7 +83,10 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     var viewMonth by remember { mutableIntStateOf(todayCal.get(Calendar.MONTH)) }
     var selectedDay by remember { mutableIntStateOf(todayCal.get(Calendar.DAY_OF_MONTH)) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingReminder by remember { mutableStateOf<ReminderEntity?>(null) }
     var draftTemplateTitle by remember { mutableStateOf("") }
+    val accMap = remember(accounts) { accounts.associateBy { it.id } }
+    val catMap = remember(categories) { categories.associateBy { it.id } }
 
     val monthCal = remember(viewYear, viewMonth) {
         Calendar.getInstance().apply {
@@ -306,29 +312,52 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         cornerRadius = 18.dp,
                         elevation = 8.dp,
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(12.dp)
+                        contentPadding = PaddingValues(12.dp),
+                        onClick = { editingReminder = rem; showAddDialog = true }
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            IconButton(onClick = { vm.toggleReminderDone(rem) }) {
+                            IconButton(
+                                onClick = {
+                                    if (!rem.isCompleted && rem.recurrence != ReminderRecurrence.NEVER) {
+                                        vm.completeReminderAndAdvance(rem)
+                                    } else {
+                                        vm.toggleReminderDone(rem)
+                                    }
+                                }
+                            ) {
                                 Icon(
                                     if (rem.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = "Toggle reminder",
+                                    contentDescription = if (rem.recurrence != ReminderRecurrence.NEVER && !rem.isCompleted) "Complete and schedule next" else "Toggle reminder",
                                     tint = if (rem.isCompleted) IncomeGreen else GlassPurpleCore
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    rem.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (rem.isCompleted) InkMuted else InkPrimary,
-                                    textDecoration = if (rem.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        rem.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (rem.isCompleted) InkMuted else InkPrimary,
+                                        textDecoration = if (rem.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (rem.recurrence != ReminderRecurrence.NEVER) {
+                                        SkeuoBadge(ReminderRecurrence.label(rem.recurrence), GlassPurpleDeep, GlassPurpleSoft)
+                                    }
+                                }
                                 val meta = buildString {
                                     if (rem.timeText.isNotBlank()) append(rem.timeText)
                                     if (rem.amount != null && rem.amount > 0) {
                                         if (isNotEmpty()) append(" • ")
                                         append(Formatters.formatAmount(rem.amount, settings.currencySymbol, settings.numberFormat, showDecimals = settings.decimalPlaces > 0))
+                                    }
+                                    rem.accountId?.let { accMap[it]?.name }?.let { accName ->
+                                        if (isNotEmpty()) append(" • ")
+                                        append(accName)
+                                    }
+                                    rem.categoryId?.let { catMap[it]?.name }?.let { catName ->
+                                        if (isNotEmpty()) append(" • ")
+                                        append(catName)
                                     }
                                     if (rem.notes.isNotBlank()) {
                                         if (isNotEmpty()) append(" • ")
@@ -350,15 +379,22 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     }
 
     if (showAddDialog) {
-        var title by remember(draftTemplateTitle) { mutableStateOf(draftTemplateTitle) }
-        var amount by remember { mutableStateOf("") }
-        var timeText by remember { mutableStateOf("09:00 AM") }
-        var notes by remember { mutableStateOf("") }
+        val editing = editingReminder
+        var title by remember(editing, draftTemplateTitle) { mutableStateOf(editing?.title ?: draftTemplateTitle) }
+        var amount by remember(editing) { mutableStateOf(editing?.amount?.toString().orEmpty()) }
+        var timeText by remember(editing) { mutableStateOf(editing?.timeText ?: "09:00 AM") }
+        var notes by remember(editing) { mutableStateOf(editing?.notes.orEmpty()) }
+        var recurrence by remember(editing) { mutableStateOf(editing?.recurrence ?: ReminderRecurrence.NEVER) }
+        var vchType by remember(editing) { mutableStateOf(editing?.vchType ?: TransactionType.EXPENSE) }
+        var selectedAccountId by remember(editing) { mutableStateOf(editing?.accountId) }
+        var selectedCategoryId by remember(editing) { mutableStateOf(editing?.categoryId) }
+
         FullScreenModalScreen(
-            title = "Add Reminder",
+            title = if (editing == null) "Add Reminder" else "Edit Reminder",
             subtitle = "$selectedDay $monthTitle",
             onDismiss = {
                 draftTemplateTitle = ""
+                editingReminder = null
                 showAddDialog = false
             },
             bottomBar = {
@@ -366,6 +402,7 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     text = "Cancel",
                     onClick = {
                         draftTemplateTitle = ""
+                        editingReminder = null
                         showAddDialog = false
                     },
                     modifier = Modifier.weight(1f)
@@ -375,35 +412,86 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     onClick = {
                         if (title.isNotBlank()) {
                             val dCal = Calendar.getInstance().apply {
-                                set(viewYear, viewMonth, selectedDay, 9, 0, 0)
-                                set(Calendar.MILLISECOND, 0)
+                                if (editing != null) {
+                                    timeInMillis = editing.dateMillis
+                                } else {
+                                    set(viewYear, viewMonth, selectedDay, 9, 0, 0)
+                                    set(Calendar.MILLISECOND, 0)
+                                }
                             }
                             vm.saveReminder(
                                 ReminderEntity(
+                                    id = editing?.id ?: 0L,
                                     title = title.trim(),
-                                    amount = amount.toDoubleOrNull(),
+                                    amount = amount.replace(",", "").toDoubleOrNull(),
                                     dateMillis = dCal.timeInMillis,
                                     timeText = timeText.trim(),
-                                    notes = notes.trim()
+                                    notes = notes.trim(),
+                                    isCompleted = editing?.isCompleted ?: false,
+                                    createdAt = editing?.createdAt ?: System.currentTimeMillis(),
+                                    recurrence = recurrence,
+                                    accountId = selectedAccountId,
+                                    categoryId = selectedCategoryId,
+                                    vchType = vchType
                                 )
                             )
                             draftTemplateTitle = ""
+                            editingReminder = null
                             showAddDialog = false
                         }
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).testTag("save_reminder_button")
                 )
             }
         ) {
             MilkyCard(cornerRadius = 22.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SkeuoTextField(value = title, onValueChange = { title = it }, label = "Title (e.g. Electricity Bill)")
+                    Text("Type", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { t ->
+                            SkeuoChip(TransactionType.label(t), vchType == t, { vchType = t; selectedCategoryId = null })
+                        }
+                    }
                     SkeuoTextField(
                         value = amount,
                         onValueChange = { amount = it },
                         label = "Amount (optional)",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
+                    Text("Repeat Interval", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(ReminderRecurrence.all) { interval ->
+                            SkeuoChip(
+                                label = ReminderRecurrence.label(interval),
+                                selected = recurrence == interval,
+                                onClick = { recurrence = interval },
+                                modifier = Modifier.testTag("reminder_interval_${interval.lowercase()}")
+                            )
+                        }
+                    }
+                    if (accounts.isNotEmpty()) {
+                        Text("Account (optional)", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item { SkeuoChip("None", selectedAccountId == null, { selectedAccountId = null }) }
+                            items(accounts.filter { !it.isArchived }, key = { it.id }) { a ->
+                                SkeuoChip(a.name, selectedAccountId == a.id, { selectedAccountId = a.id })
+                            }
+                        }
+                    }
+                    val matchingCats = categories.filter {
+                        it.parentId == null && !it.isArchived &&
+                            it.type == if (vchType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+                    }
+                    if (matchingCats.isNotEmpty()) {
+                        Text("Category (optional)", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item { SkeuoChip("None", selectedCategoryId == null, { selectedCategoryId = null }) }
+                            items(matchingCats, key = { it.id }) { c ->
+                                SkeuoChip(c.name, selectedCategoryId == c.id, { selectedCategoryId = c.id })
+                            }
+                        }
+                    }
                     SkeuoTextField(value = timeText, onValueChange = { timeText = it }, label = "Time")
                     SkeuoTextField(value = notes, onValueChange = { notes = it }, label = "Notes (optional)")
                 }
@@ -418,9 +506,24 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     BackHandler { vm.navigateMore(MoreRoute.HUB) }
     val events by vm.events.collectAsStateWithLifecycle()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+
     var showAdd by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<EventEntity?>(null) }
+    var selectedEventId by remember { mutableStateOf<Long?>(null) }
+    var eventTab by remember { mutableIntStateOf(0) } // 0 = Active, 1 = Past / Archived
     var draftEventName by remember { mutableStateOf("") }
+
+    val accMap = remember(accounts) { accounts.associateBy { it.id } }
+    val catMap = remember(categories) { categories.associateBy { it.id } }
+
+    val now = remember { System.currentTimeMillis() }
+    val visibleEvents = remember(events, eventTab, now) {
+        if (eventTab == 0) events.filter { !it.isArchived && it.endDateMillis >= now - 86_400_000L }
+        else events.filter { it.isArchived || it.endDateMillis < now - 86_400_000L }
+    }
 
     MilkyCanvasBackground(modifier = modifier) {
         LazyColumn(
@@ -436,14 +539,25 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         LiquidGlassButton(
                             text = "CREATE",
                             icon = Icons.Rounded.Add,
-                            onClick = { showAdd = true },
+                            onClick = { editingEvent = null; showAdd = true },
                             modifier = Modifier.testTag("add_event_button")
                         )
                     }
                 )
             }
 
-            if (events.isEmpty()) {
+            item {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    GooeySegmentedMenu(
+                        options = listOf("Active / Upcoming", "Past / Archived"),
+                        selectedIndex = eventTab,
+                        onSelect = { eventTab = it },
+                        modifier = Modifier.testTag("events_tab_selector")
+                    )
+                }
+            }
+
+            if (visibleEvents.isEmpty()) {
                 item {
                     MilkyCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                         Column(
@@ -452,38 +566,50 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             LiquidOrbIcon(Icons.Rounded.Event, OrbPurpleCore, OrbPurpleCore, OrbPurpleDeep, size = 56.dp, iconSize = 28.dp)
-                            Text("No Events Yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                             Text(
-                                "Group spending for trips, weddings, or home projects and link transactions to them.",
+                                if (eventTab == 0) "No Active Events" else "No Past Events",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary
+                            )
+                            Text(
+                                if (eventTab == 0) "Group spending for trips, weddings, or home projects and link transactions to them."
+                                else "Completed or archived events will appear here.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkSecondary,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val presets = listOf("Trip", "Wedding", "Home Renovation", "Medical")
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(presets) { p ->
-                                    SkeuoChip(
-                                        label = p,
-                                        selected = false,
-                                        onClick = {
-                                            draftEventName = p
-                                            showAdd = true
-                                        }
-                                    )
+                            if (eventTab == 0) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                val presets = listOf("Trip", "Wedding", "Home Renovation", "Medical")
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(presets) { p ->
+                                        SkeuoChip(
+                                            label = p,
+                                            selected = false,
+                                            onClick = {
+                                                draftEventName = p
+                                                editingEvent = null
+                                                showAdd = true
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             } else {
-                items(events, key = { it.id }) { ev ->
+                items(visibleEvents, key = { it.id }) { ev ->
                     val linked = transactions.filter { it.event.equals(ev.name, ignoreCase = true) }
-                    val spent = linked.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    val gross = linked.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    val refunds = linked.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+                    val spent = (gross - refunds).coerceAtLeast(0.0)
                     val progress = if (ev.budgetAmount > 0) (spent / ev.budgetAmount).toFloat().coerceIn(0f, 1f) else 0f
                     MilkyCard(
                         cornerRadius = 20.dp,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        onClick = { selectedEventId = ev.id },
+                        modifier = Modifier.padding(horizontal = 16.dp).testTag("event_card_${ev.id}")
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             LiquidOrbIcon(Icons.Rounded.Star, OrbOrangeCore, OrbOrangeCore, OrbOrangeDeep, size = 42.dp, iconSize = 20.dp)
@@ -491,10 +617,13 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(ev.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
                                 Text(
-                                    "${linked.size} transaction(s) • Spent ${Formatters.formatAmount(spent, settings.currencySymbol, settings.numberFormat, showDecimals = false)}",
+                                    "${linked.size} transaction(s) • Net Spent ${Formatters.formatAmount(spent, settings.currencySymbol, settings.numberFormat, showDecimals = false)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (ev.budgetAmount > 0 && spent > ev.budgetAmount) ExpenseRed else InkSecondary
                                 )
+                            }
+                            IconButton(onClick = { editingEvent = ev; showAdd = true }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit event", tint = GlassPurpleDeep)
                             }
                             IconButton(onClick = { vm.deleteEvent(ev) }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete event", tint = ExpenseRed)
@@ -520,15 +649,123 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    // Full-screen Event Detail (fragment_event_detail.xml parity)
+    selectedEventId?.let { eId ->
+        val ev = events.firstOrNull { it.id == eId }
+        if (ev != null) {
+            val linked = remember(transactions, ev.name) {
+                transactions.filter { it.event.equals(ev.name, ignoreCase = true) }
+                    .sortedByDescending { it.dateMillis }
+            }
+            val gross = linked.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+            val refunds = linked.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+            val netSpent = (gross - refunds).coerceAtLeast(0.0)
+            val income = linked.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+            val remaining = ev.budgetAmount - netSpent
+            val progress = if (ev.budgetAmount > 0) (netSpent / ev.budgetAmount).toFloat().coerceIn(0f, 1f) else 0f
+
+            FullScreenModalScreen(
+                title = ev.name,
+                subtitle = "${Formatters.formatDate(ev.startDateMillis, settings.dateFormat)} – ${Formatters.formatDate(ev.endDateMillis, settings.dateFormat)}",
+                onDismiss = { selectedEventId = null },
+                trailingAction = {
+                    SkeuoIconButton(Icons.Rounded.Edit, "Edit event", {
+                        selectedEventId = null
+                        editingEvent = ev
+                        showAdd = true
+                    }, visualSize = 40.dp)
+                },
+                bottomBar = {
+                    SkeuoButton(
+                        text = if (ev.isArchived) "Reactivate" else "Mark Past",
+                        icon = if (ev.isArchived) Icons.Rounded.Replay else Icons.Rounded.Archive,
+                        onClick = { vm.saveEvent(ev.copy(isArchived = !ev.isArchived)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassButton(
+                        text = "Add Expense",
+                        icon = Icons.Rounded.Add,
+                        onClick = {
+                            selectedEventId = null
+                            vm.openQuickAdd(TransactionType.EXPENSE)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            ) {
+                MilkyCard(cornerRadius = 22.dp, showGlossSwoosh = true) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("Net Spent", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                            AmountText(Formatters.formatAmount(netSpent, settings.currencySymbol, settings.numberFormat, false), color = ExpenseRed, fontSize = 18.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Budget", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                            AmountText(Formatters.formatAmount(ev.budgetAmount, settings.currencySymbol, settings.numberFormat, false), color = InkPrimary, fontSize = 18.sp)
+                        }
+                    }
+                    if (ev.budgetAmount > 0) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SkeuoProgressBar(
+                            progress = progress,
+                            colorStart = if (netSpent > ev.budgetAmount) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
+                            colorEnd = if (netSpent > ev.budgetAmount) ExpenseRed else GlassPurpleCore,
+                            height = 12.dp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            if (remaining >= 0) "Remaining: ${Formatters.formatAmount(remaining, settings.currencySymbol, settings.numberFormat, false)}"
+                            else "Over budget: ${Formatters.formatAmount(-remaining, settings.currencySymbol, settings.numberFormat, false)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (remaining >= 0) IncomeGreen else ExpenseRed,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (income > 0.0) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Linked Income: ${Formatters.formatAmount(income, settings.currencySymbol, settings.numberFormat, false)}", style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
+                    }
+                    if (ev.notes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(ev.notes, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    }
+                }
+                Text("Linked Transactions (${linked.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (linked.isEmpty()) {
+                    MilkyCard(cornerRadius = 16.dp) {
+                        Text("No transactions tagged with \"${ev.name}\" yet. Enter \"${ev.name}\" in the Event field when adding a transaction.", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    }
+                } else {
+                    linked.forEach { tx ->
+                        TransactionRowCard(
+                            tx = tx,
+                            accountName = accMap[tx.accountId]?.name ?: "Account",
+                            toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+                            category = tx.categoryId?.let { catMap[it] },
+                            currencySymbol = settings.currencySymbol,
+                            numberFormat = settings.numberFormat,
+                            dateFormat = settings.dateFormat,
+                            hideBalances = settings.hideBalances,
+                            onClick = {}
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     if (showAdd) {
-        var name by remember(draftEventName) { mutableStateOf(draftEventName) }
-        var budget by remember { mutableStateOf("") }
-        var notes by remember { mutableStateOf("") }
+        val editing = editingEvent
+        var name by remember(editing, draftEventName) { mutableStateOf(editing?.name ?: draftEventName) }
+        var budget by remember(editing) { mutableStateOf(editing?.budgetAmount?.let { if (it == 0.0) "" else it.toString() }.orEmpty()) }
+        var notes by remember(editing) { mutableStateOf(editing?.notes.orEmpty()) }
+        var durationDays by remember(editing) { mutableStateOf("7") }
         FullScreenModalScreen(
-            title = "Create Event",
+            title = if (editing == null) "Create Event" else "Edit Event",
             subtitle = "Track spending for a trip, wedding, or project",
             onDismiss = {
                 draftEventName = ""
+                editingEvent = null
                 showAdd = false
             },
             bottomBar = {
@@ -536,6 +773,7 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     text = "Cancel",
                     onClick = {
                         draftEventName = ""
+                        editingEvent = null
                         showAdd = false
                     },
                     modifier = Modifier.weight(1f)
@@ -544,12 +782,27 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     text = "Save",
                     onClick = {
                         if (name.isNotBlank()) {
-                            vm.saveEvent(EventEntity(name = name.trim(), budgetAmount = budget.toDoubleOrNull() ?: 0.0, notes = notes.trim()))
+                            val start = editing?.startDateMillis ?: System.currentTimeMillis()
+                            val days = durationDays.toLongOrNull()?.coerceIn(1L, 3650L) ?: 7L
+                            val end = editing?.endDateMillis ?: (start + days * 86_400_000L)
+                            vm.saveEvent(
+                                EventEntity(
+                                    id = editing?.id ?: 0L,
+                                    name = name.trim(),
+                                    budgetAmount = budget.replace(",", "").toDoubleOrNull() ?: 0.0,
+                                    startDateMillis = start,
+                                    endDateMillis = end,
+                                    notes = notes.trim(),
+                                    isArchived = editing?.isArchived ?: false,
+                                    createdAt = editing?.createdAt ?: System.currentTimeMillis()
+                                )
+                            )
                             draftEventName = ""
+                            editingEvent = null
                             showAdd = false
                         }
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).testTag("save_event_button")
                 )
             }
         ) {
@@ -562,6 +815,14 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         label = "Event Budget (optional)",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
+                    if (editing == null) {
+                        SkeuoTextField(
+                            value = durationDays,
+                            onValueChange = { durationDays = it },
+                            label = "Duration (days)",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                    }
                     SkeuoTextField(value = notes, onValueChange = { notes = it }, label = "Notes (optional)")
                 }
             }

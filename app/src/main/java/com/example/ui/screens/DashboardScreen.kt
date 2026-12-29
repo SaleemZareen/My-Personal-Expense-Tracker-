@@ -582,11 +582,11 @@ fun DashboardScreen(
                 }
             }
 
-            // Compact Water-Filled Action Strip (Add Income / Add Expense / Transfer)
+            // Compact Water-Filled Action Strip (Add Income / Transfer / ATM / Import)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SkeuoButton(
                         text = "Income",
@@ -605,12 +605,20 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f).testTag("quick_transfer")
                     )
                     SkeuoButton(
+                        text = "ATM",
+                        icon = Icons.Rounded.LocalAtm,
+                        tint = OrbBlueCore,
+                        height = 42.dp,
+                        onClick = { vm.openQuickAdd(TransactionType.TRANSFER, isAtmPreset = true) },
+                        modifier = Modifier.weight(0.85f).testTag("quick_atm")
+                    )
+                    SkeuoButton(
                         text = "Import",
                         icon = Icons.Rounded.UploadFile,
                         tint = InkPrimary,
                         height = 42.dp,
                         onClick = { vm.navigateMore(MoreRoute.MIGRATION) },
-                        modifier = Modifier.weight(1f).testTag("quick_import")
+                        modifier = Modifier.weight(0.95f).testTag("quick_import")
                     )
                 }
             }

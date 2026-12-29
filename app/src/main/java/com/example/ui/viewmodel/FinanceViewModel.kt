@@ -18,6 +18,7 @@ import com.example.data.io.ImportCommitReport
 import com.example.data.io.ImportPreviewResult
 import com.example.data.io.RestoreSummary
 import com.example.data.local.*
+import com.example.data.repo.AccountingEngine
 import com.example.data.repo.FinanceRepository
 import com.example.data.repo.SplitLineInput
 import com.example.ui.components.CategoryIcons
@@ -267,14 +268,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val netExpenses = (grossExpense - refunds).coerceAtLeast(0.0)
         val netSavings = income - netExpenses
 
-        // Category slices for current period expenses
+        // Category slices for current period expenses (net of refunds per category)
         val catMap = cats.associateBy { it.id }
         val sliceColors = CategoryIcons.colorPalette.map { CategoryIcons.colorFromHex(it) }
-        val groupedExp = periodTxs.filter { it.type == TransactionType.EXPENSE }
-            .groupBy { it.categoryId }
-            .map { (catId, list) ->
+        val groupedExp = AccountingEngine.netExpenseByCategory(periodTxs)
+            .map { (catId, amt) ->
                 val cat = catId?.let { catMap[it] }
-                val amt = list.sumOf { it.amount }
                 Triple(cat?.name ?: "Uncategorized", amt, cat?.colorHex)
             }
             .sortedByDescending { it.second }
@@ -696,6 +695,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     fun toggleReminderDone(reminder: ReminderEntity) {
         viewModelScope.launch { repo.toggleReminderDone(reminder) }
+    }
+
+    fun completeReminderAndAdvance(reminder: ReminderEntity) {
+        viewModelScope.launch {
+            val nextId = repo.completeReminderAndAdvance(reminder)
+            if (nextId != null) {
+                notify("Marked done & scheduled next ${ReminderRecurrence.label(reminder.recurrence).lowercase()} reminder")
+            } else {
+                notify("Reminder marked done")
+            }
+        }
     }
 
     fun deleteReminder(reminder: ReminderEntity) {

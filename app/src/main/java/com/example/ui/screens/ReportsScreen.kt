@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.*
+import com.example.data.repo.AccountingEngine
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
@@ -95,13 +96,16 @@ fun ReportsScreen(
         buildPeriodAreaPoints(periodTxs, reportType, range.startMillis, range.endMillis)
     }
     val rankedItems = remember(periodTxs, reportType, catMap) {
-        val targetType = if (reportType == ReportType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
         val palette = CategoryIcons.colorPalette.map { CategoryIcons.colorFromHex(it) }
-        periodTxs.filter { it.type == targetType }
-            .groupBy { it.categoryId }
-            .map { (catId, list) ->
+        val grouped = if (reportType == ReportType.INCOME) {
+            AccountingEngine.incomeByCategory(periodTxs)
+        } else {
+            AccountingEngine.netExpenseByCategory(periodTxs)
+        }
+        grouped
+            .map { (catId, amt) ->
                 val cat = catId?.let { catMap[it] }
-                Triple(cat?.name ?: "Uncategorized", list.sumOf { it.amount }, cat)
+                Triple(cat?.name ?: "Uncategorized", amt, cat)
             }
             .sortedByDescending { it.second }
             .mapIndexed { idx, (name, amt, cat) ->
@@ -353,13 +357,16 @@ fun ReportsScreen(
             }
 
             ReportType.CATEGORY -> {
-                val targetType = if (breakdownMode == 0) TransactionType.EXPENSE else TransactionType.INCOME
                 val palette = CategoryIcons.colorPalette.map { CategoryIcons.colorFromHex(it) }
-                val slices = periodTxs.filter { it.type == targetType }
-                    .groupBy { it.categoryId }
-                    .map { (catId, list) ->
+                val grouped = if (breakdownMode == 0) {
+                    AccountingEngine.netExpenseByCategory(periodTxs)
+                } else {
+                    AccountingEngine.incomeByCategory(periodTxs)
+                }
+                val slices = grouped
+                    .map { (catId, amt) ->
                         val cat = catId?.let { catMap[it] }
-                        Triple(cat?.name ?: "Uncategorized", list.sumOf { it.amount }, cat)
+                        Triple(cat?.name ?: "Uncategorized", amt, cat)
                     }
                     .sortedByDescending { it.second }
                 val chartSlices = slices.mapIndexed { idx, (name, amt, cat) ->

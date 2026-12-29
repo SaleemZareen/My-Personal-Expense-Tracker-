@@ -537,6 +537,7 @@ fun AccountsScreen(
         }
         val accInflow = inflowByAccount[acc.id] ?: 0.0
         val accOutflow = outflowByAccount[acc.id] ?: 0.0
+        var peopleAction by remember(acc.id) { mutableStateOf<String?>(null) }
 
         FullScreenModalScreen(
             title = acc.name,
@@ -631,6 +632,26 @@ fun AccountsScreen(
                     }
                 }
 
+                if (acc.type == AccountType.PERSONAL_LENDING) {
+                    item {
+                        MilkyCard(cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
+                            Text("Quick People Actions", style = MaterialTheme.typography.labelMedium, color = InkSecondary, fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("LEND" to "Lend", "BORROW" to "Borrow", "PAY" to "Pay", "RECEIVE" to "Receive").forEach { (key, label) ->
+                                    SkeuoButton(
+                                        text = label,
+                                        height = 48.dp,
+                                        tint = if (key == "RECEIVE" || key == "BORROW") IncomeGreen else ExpenseRed,
+                                        onClick = { peopleAction = key },
+                                        modifier = Modifier.weight(1f).testTag("people_action_${key.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     Text(
                         "All Transactions (${accTxs.size})",
@@ -661,6 +682,59 @@ fun AccountsScreen(
                             hideBalances = settings.hideBalances,
                             onClick = { onOpenTransactionDetail(tx) }
                         )
+                    }
+                }
+            }
+        }
+
+        peopleAction?.let { action ->
+            val nonPeopleAccounts = accounts.filter { !it.isArchived && it.type != AccountType.PERSONAL_LENDING }
+            var actAmount by remember(action) { mutableStateOf("") }
+            var actDesc by remember(action) { mutableStateOf("") }
+            var actAccId by remember(action) { mutableStateOf(nonPeopleAccounts.firstOrNull()?.id ?: acc.id) }
+            FullScreenModalScreen(
+                title = "${action.lowercase().replaceFirstChar { it.uppercase() }} • ${acc.name}",
+                subtitle = "Updates debt/receivable & selected cash/bank account",
+                onDismiss = { peopleAction = null },
+                bottomBar = {
+                    SkeuoButton("Cancel", { peopleAction = null }, modifier = Modifier.weight(1f))
+                    LiquidGlassButton(
+                        text = "Confirm",
+                        onClick = {
+                            val amt = actAmount.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                            if (amt <= 0.0) return@LiquidGlassButton
+                            vm.recordPeopleAction(
+                                action = action,
+                                amount = amt,
+                                accountId = actAccId,
+                                personName = acc.name,
+                                contactId = null,
+                                description = actDesc.trim(),
+                                dateMillis = System.currentTimeMillis()
+                            )
+                            peopleAction = null
+                        },
+                        modifier = Modifier.weight(1f).testTag("confirm_people_action_button")
+                    )
+                }
+            ) {
+                MilkyCard(cornerRadius = 22.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SkeuoTextField(
+                            value = actAmount,
+                            onValueChange = { actAmount = it },
+                            label = "Amount (${settings.currencySymbol})",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        if (nonPeopleAccounts.isNotEmpty()) {
+                            Text("Cash / Bank Account", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(nonPeopleAccounts, key = { it.id }) { a ->
+                                    SkeuoChip(a.name, actAccId == a.id, { actAccId = a.id })
+                                }
+                            }
+                        }
+                        SkeuoTextField(value = actDesc, onValueChange = { actDesc = it }, label = "Notes (optional)")
                     }
                 }
             }

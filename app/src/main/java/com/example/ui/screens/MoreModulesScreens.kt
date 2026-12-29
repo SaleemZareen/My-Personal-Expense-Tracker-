@@ -30,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.*
+import com.example.data.repo.AccountingEngine
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
 import com.example.ui.viewmodel.MoreRoute
 import com.example.util.Formatters
+import java.util.Calendar
 
 @Composable
 fun MoreHubScreen(
@@ -402,11 +404,36 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     BackHandler { vm.navigateBackFromMore() }
     val statuses by vm.budgetStatuses.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val transactions by vm.transactions.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+
+    val periodTabs = remember { listOf("ALL", BudgetPeriodType.MONTHLY, BudgetPeriodType.QUARTERLY, BudgetPeriodType.HALF_YEARLY, BudgetPeriodType.YEARLY) }
+    var selectedTab by remember { mutableStateOf("ALL") }
     var creating by remember { mutableStateOf(false) }
+    var editingBudget by remember { mutableStateOf<BudgetEntity?>(null) }
+    var presetCategoryId by remember { mutableStateOf<Long?>(null) }
+    var analyzingBudgetId by remember { mutableStateOf<Long?>(null) }
 
     val sym = settings.currencySymbol
     val fmt = settings.numberFormat
+    val catMap = remember(categories) { categories.associateBy { it.id } }
+
+    val visibleStatuses = remember(statuses, selectedTab) {
+        if (selectedTab == "ALL") statuses else statuses.filter { it.budget.periodType == selectedTab }
+    }
+    val totalSpent = remember(visibleStatuses) { visibleStatuses.sumOf { it.spent } }
+    val totalLimit = remember(visibleStatuses) { visibleStatuses.sumOf { it.budget.limitAmount } }
+    val totalRemaining = totalLimit - totalSpent
+    val totalProgress = if (totalLimit > 0.0) (totalSpent / totalLimit).toFloat().coerceIn(0f, 1f) else 0f
+
+    val budgetedCategoryIds = remember(visibleStatuses) {
+        visibleStatuses.mapNotNull { it.budget.categoryId }.toSet()
+    }
+    val unbudgetedCategories = remember(categories, budgetedCategoryIds) {
+        categories.filter {
+            it.type == CategoryType.EXPENSE && it.parentId == null && !it.isArchived && it.id !in budgetedCategoryIds
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
@@ -416,48 +443,275 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         item {
             SubScreenHeader(
                 title = "Budgets",
-                subtitle = "Monthly, yearly & category limits",
+                subtitle = "Monthly, quarterly, half-yearly & yearly limits",
                 onBack = { vm.navigateBackFromMore() },
                 trailing = {
-                    LiquidGlassButton("New", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true })
+                    LiquidGlassButton(
+                        "New",
+                        icon = Icons.Rounded.Add,
+                        height = 40.dp,
+                        onClick = { editingBudget = null; presetCategoryId = null; creating = true },
+                        modifier = Modifier.testTag("budget_new_button")
+                    )
                 }
             )
         }
-        if (statuses.isEmpty()) {
+        // Multi-interval filter tabs (fragment_budget.xml parity)
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(periodTabs) { tab ->
+                    val label = if (tab == "ALL") "All" else BudgetPeriodType.label(tab)
+                    SkeuoChip(
+                        label = label,
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        modifier = Modifier.testTag("budget_tab_${tab.lowercase()}")
+                    )
+                }
+            }
+        }
+        // Top Budget Summary Card (Total Budget Spent / Remaining / Progress)
+        item {
+            MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true, modifier = Modifier.testTag("budget_summary_card")) {
+                Text("Total Budget Spent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    AmountText(
+                        Formatters.formatAmount(totalSpent, sym, fmt, showDecimals = false),
+                        color = if (totalLimit > 0 && totalSpent > totalLimit) ExpenseRed else GlassPurpleDeep,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        " / ${Formatters.formatAmount(totalLimit, sym, fmt, showDecimals = false)}",
+                        fontFamily = NumericFontFamily,
+                        fontSize = 13.sp,
+                        color = InkSecondary,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    if (totalRemaining >= 0) "Remaining Amount: ${Formatters.formatAmount(totalRemaining, sym, fmt, showDecimals = false)}"
+                    else "Over Budget By: ${Formatters.formatAmount(-totalRemaining, sym, fmt, showDecimals = false)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (totalRemaining >= 0) IncomeGreen else ExpenseRed,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                SkeuoProgressBar(
+                    progress = totalProgress,
+                    colorStart = if (totalLimit > 0 && totalSpent > totalLimit) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
+                    colorEnd = if (totalLimit > 0 && totalSpent > totalLimit) ExpenseRed else GlassPurpleCore,
+                    height = 12.dp
+                )
+            }
+        }
+        if (visibleStatuses.isEmpty()) {
             item {
                 SkeuoEmptyState(
                     icon = Icons.Rounded.PieChart,
                     title = "No budgets yet",
-                    message = "Set overall or category spending limits to receive overspending alerts.",
+                    message = "Set overall or category spending limits to track progress and receive overspending alerts.",
                     actionLabel = "Create Budget",
-                    onAction = { creating = true }
+                    onAction = { editingBudget = null; presetCategoryId = null; creating = true }
                 )
             }
         } else {
-            items(statuses, key = { it.budget.id }) { bs ->
-                MilkyCard(cornerRadius = 20.dp) {
+            items(visibleStatuses, key = { it.budget.id }) { bs ->
+                val cat = bs.budget.categoryId?.let { catMap[it] }
+                MilkyCard(
+                    cornerRadius = 20.dp,
+                    onClick = { analyzingBudgetId = bs.budget.id },
+                    modifier = Modifier.testTag("budget_card_${bs.budget.id}")
+                ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(bs.budget.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${bs.categoryName} • ${bs.budget.periodType}", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            val iconColor = cat?.colorHex?.let { CategoryIcons.colorFromHex(it) } ?: GlassPurpleCore
+                            LiquidOrbIcon(
+                                icon = cat?.let { CategoryIcons.iconFor(it.iconKey) } ?: Icons.Rounded.PieChart,
+                                lightColor = iconColor,
+                                coreColor = iconColor,
+                                deepColor = iconColor,
+                                size = 38.dp,
+                                iconSize = 19.dp
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(bs.budget.name, style = MaterialTheme.typography.titleMedium)
+                                Text("${bs.categoryName} • ${BudgetPeriodType.label(bs.budget.periodType)}", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         if (bs.isOverspent) SkeuoBadge("Overspent!", ExpenseRed, ExpenseRedSoft)
                         else SkeuoBadge("${String.format("%.0f", bs.progress * 100)}%", GlassPurpleDeep, GlassPurpleSoft)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     SkeuoProgressBar(
-                        progress = bs.progress,
+                        progress = bs.progress.coerceIn(0f, 1f),
                         colorStart = if (bs.isOverspent) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
-                        colorEnd = if (bs.isOverspent) ExpenseRed else Color(0xFFBCC4D6),
+                        colorEnd = if (bs.isOverspent) ExpenseRed else GlassPurpleCore,
                         height = 14.dp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Spent ${Formatters.formatAmount(bs.spent, sym, fmt, false)} / ${Formatters.formatAmount(bs.budget.limitAmount, sym, fmt, false)}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        SkeuoIconButton(Icons.Rounded.DeleteOutline, "Delete budget", { vm.deleteBudget(bs.budget) }, tint = ExpenseRed, visualSize = 34.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Spent ${Formatters.formatAmount(bs.spent, sym, fmt, false)} / ${Formatters.formatAmount(bs.budget.limitAmount, sym, fmt, false)}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                "Tap for 6-month analysis",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GlassPurpleCore
+                            )
+                        }
+                        Row {
+                            SkeuoIconButton(Icons.Rounded.Edit, "Edit budget", { editingBudget = bs.budget; creating = true }, tint = GlassPurpleDeep, visualSize = 34.dp)
+                            SkeuoIconButton(Icons.Rounded.DeleteOutline, "Delete budget", { vm.deleteBudget(bs.budget) }, tint = ExpenseRed, visualSize = 34.dp)
+                        }
+                    }
+                }
+            }
+        }
+        // Unbudgeted categories quick-setup section (rv_no_budget parity)
+        if (unbudgetedCategories.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Set Budget on Category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Text("Tap any category below to add a spending limit", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+            }
+            items(unbudgetedCategories.take(12), key = { "nobudget_${it.id}" }) { cat ->
+                val accent = CategoryIcons.colorFromHex(cat.colorHex)
+                MilkyCard(
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    onClick = {
+                        editingBudget = null
+                        presetCategoryId = cat.id
+                        creating = true
+                    },
+                    modifier = Modifier.testTag("set_budget_cat_${cat.id}")
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        LiquidOrbIcon(CategoryIcons.iconFor(cat.iconKey), accent, accent, accent, size = 34.dp, iconSize = 17.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(cat.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = InkPrimary, modifier = Modifier.weight(1f))
+                        SkeuoBadge("Set Budget", GlassPurpleDeep, GlassPurpleSoft)
+                    }
+                }
+            }
+        }
+    }
+
+    // Full-screen Budget Analysis (fragment_budget_analysis.xml parity)
+    analyzingBudgetId?.let { bId ->
+        val bs = statuses.firstOrNull { it.budget.id == bId }
+        if (bs != null) {
+            val cat = bs.budget.categoryId?.let { catMap[it] }
+            val monthBars = remember(transactions, bs.budget.categoryId) {
+                val cal = Calendar.getInstance()
+                (5 downTo 0).map { offset ->
+                    val mCal = (cal.clone() as Calendar).apply {
+                        set(Calendar.DAY_OF_MONTH, 1)
+                        add(Calendar.MONTH, -offset)
+                    }
+                    val mKey = Formatters.monthKey(mCal.timeInMillis)
+                    val mTxs = transactions.filter {
+                        Formatters.monthKey(it.dateMillis) == mKey &&
+                            (bs.budget.categoryId == null || it.categoryId == bs.budget.categoryId)
+                    }
+                    val gross = mTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    val ref = mTxs.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+                    MonthlyBarDatum(
+                        label = Formatters.formatShortMonth(mCal.timeInMillis),
+                        income = bs.budget.limitAmount,
+                        expense = (gross - ref).coerceAtLeast(0.0)
+                    )
+                }
+            }
+            val linkedTxs = remember(transactions, bs.budget) {
+                transactions.filter { tx ->
+                    tx.dateMillis in bs.budget.startDateMillis..bs.budget.endDateMillis &&
+                        (bs.budget.categoryId == null || tx.categoryId == bs.budget.categoryId) &&
+                        (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.REFUND)
+                }.sortedByDescending { it.dateMillis }
+            }
+            FullScreenModalScreen(
+                title = bs.budget.name,
+                subtitle = "${bs.categoryName} • ${BudgetPeriodType.label(bs.budget.periodType)}",
+                onDismiss = { analyzingBudgetId = null },
+                bottomBar = {
+                    SkeuoButton(
+                        text = "Delete",
+                        icon = Icons.Rounded.DeleteOutline,
+                        tint = ExpenseRed,
+                        onClick = { vm.deleteBudget(bs.budget); analyzingBudgetId = null },
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassButton(
+                        text = "Edit Budget",
+                        icon = Icons.Rounded.Edit,
+                        onClick = {
+                            analyzingBudgetId = null
+                            editingBudget = bs.budget
+                            creating = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            ) {
+                MilkyCard(cornerRadius = 22.dp, showGlossSwoosh = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val iconColor = cat?.colorHex?.let { CategoryIcons.colorFromHex(it) } ?: GlassPurpleCore
+                        LiquidOrbIcon(cat?.let { CategoryIcons.iconFor(it.iconKey) } ?: Icons.Rounded.PieChart, iconColor, iconColor, iconColor, size = 44.dp, iconSize = 22.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Spent vs Limit", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                            AmountText(
+                                "${Formatters.formatAmount(bs.spent, sym, fmt, false)} / ${Formatters.formatAmount(bs.budget.limitAmount, sym, fmt, false)}",
+                                color = if (bs.isOverspent) ExpenseRed else InkPrimary,
+                                fontSize = 18.sp
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeuoProgressBar(
+                        progress = bs.progress.coerceIn(0f, 1f),
+                        colorStart = if (bs.isOverspent) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
+                        colorEnd = if (bs.isOverspent) ExpenseRed else GlassPurpleCore,
+                        height = 14.dp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        if (bs.remaining >= 0) "Remaining: ${Formatters.formatAmount(bs.remaining, sym, fmt, false)}"
+                        else "Overspent by: ${Formatters.formatAmount(-bs.remaining, sym, fmt, false)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (bs.remaining >= 0) IncomeGreen else ExpenseRed,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                MilkyCard(cornerRadius = 22.dp) {
+                    Text("6-Month Spending Analysis", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Budget target vs actual net spend (refunds deducted)", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    IncomeExpenseBarChart(monthBars, sym)
+                }
+                if (linkedTxs.isNotEmpty()) {
+                    Text("Matching Expenses (${linkedTxs.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    linkedTxs.take(20).forEach { tx ->
+                        MilkyCard(cornerRadius = 16.dp, contentPadding = PaddingValues(12.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tx.description.ifBlank { TransactionType.label(tx.type) }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(Formatters.formatDate(tx.dateMillis, settings.dateFormat), style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                                }
+                                AmountText(
+                                    Formatters.formatAmount(tx.amount, sym, fmt, false),
+                                    color = if (tx.type == TransactionType.REFUND) IncomeGreen else ExpenseRed,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -465,33 +719,45 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     }
 
     if (creating) {
-        var name by remember { mutableStateOf("") }
-        var limitText by remember { mutableStateOf("") }
-        var periodType by remember { mutableStateOf(BudgetPeriodType.MONTHLY) }
-        var selectedCatId by remember { mutableStateOf<Long?>(null) }
+        val editing = editingBudget
+        val presetCat = presetCategoryId?.let { catMap[it] }
+        var name by remember(editing, presetCategoryId) {
+            mutableStateOf(editing?.name ?: presetCat?.name?.let { "$it Budget" }.orEmpty())
+        }
+        var limitText by remember(editing) {
+            mutableStateOf(editing?.limitAmount?.let { if (it == 0.0) "" else it.toString() }.orEmpty())
+        }
+        var periodType by remember(editing) {
+            mutableStateOf(editing?.periodType ?: if (selectedTab != "ALL") selectedTab else BudgetPeriodType.MONTHLY)
+        }
+        var selectedCatId by remember(editing, presetCategoryId) {
+            mutableStateOf(editing?.categoryId ?: presetCategoryId)
+        }
 
         FullScreenModalScreen(
-            title = "Create Budget",
-            subtitle = "Set monthly or yearly spending limits",
-            onDismiss = { creating = false },
+            title = if (editing == null) "Create Budget" else "Edit Budget",
+            subtitle = "Set monthly, quarterly, half-yearly or yearly limit",
+            onDismiss = { creating = false; editingBudget = null; presetCategoryId = null },
             bottomBar = {
-                SkeuoButton("Cancel", { creating = false }, modifier = Modifier.weight(1f))
+                SkeuoButton("Cancel", { creating = false; editingBudget = null; presetCategoryId = null }, modifier = Modifier.weight(1f))
                 LiquidGlassButton("Save", onClick = {
                     val lim = limitText.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
-                    val start = if (periodType == BudgetPeriodType.YEARLY) Formatters.startOfCurrentYear() else Formatters.startOfCurrentMonth()
-                    val end = if (periodType == BudgetPeriodType.YEARLY) Formatters.endOfCurrentYear() else Formatters.endOfCurrentMonth()
+                    if (lim <= 0.0) return@LiquidGlassButton
+                    val (start, end) = AccountingEngine.budgetRangeForPeriod(periodType)
                     vm.saveBudget(
                         BudgetEntity(
-                            name = name.ifBlank { "Budget" },
+                            id = editing?.id ?: 0L,
+                            name = name.trim().ifBlank { selectedCatId?.let { catMap[it]?.name } ?: "Budget" },
                             categoryId = selectedCatId,
                             limitAmount = lim,
                             periodType = periodType,
                             startDateMillis = start,
-                            endDateMillis = end
+                            endDateMillis = end,
+                            isActive = editing?.isActive ?: true
                         )
                     )
-                    creating = false
-                }, modifier = Modifier.weight(1f))
+                    creating = false; editingBudget = null; presetCategoryId = null
+                }, modifier = Modifier.weight(1f).testTag("save_budget_button"))
             }
         ) {
             MilkyCard(cornerRadius = 22.dp) {
@@ -499,9 +765,9 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     SkeuoTextField(name, { name = it }, "Budget Name", placeholder = "e.g., Monthly Groceries")
                     SkeuoTextField(limitText, { limitText = it }, "Spending Limit ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     Text("Period", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(BudgetPeriodType.MONTHLY, BudgetPeriodType.YEARLY).forEach { p ->
-                            SkeuoChip(p.lowercase().replaceFirstChar { it.uppercase() }, periodType == p, { periodType = p })
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(BudgetPeriodType.all) { p ->
+                            SkeuoChip(BudgetPeriodType.label(p), periodType == p, { periodType = p })
                         }
                     }
                     Text("Category", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
@@ -522,13 +788,17 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     BackHandler { vm.navigateBackFromMore() }
     val goals by vm.goals.collectAsStateWithLifecycle()
+    val goalMovements by vm.goalMovements.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
+    var selectedGoalId by remember { mutableStateOf<Long?>(null) }
     var movingGoal by remember { mutableStateOf<Pair<SavingsGoalEntity, Boolean>?>(null) }
 
     val sym = settings.currencySymbol
     val fmt = settings.numberFormat
+    val accMap = remember(accounts) { accounts.associateBy { it.id } }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
@@ -540,7 +810,7 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                 title = "Savings Goals",
                 subtitle = "${goals.size} goal(s) tracked",
                 onBack = { vm.navigateBackFromMore() },
-                trailing = { LiquidGlassButton("CREATE", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true }) }
+                trailing = { LiquidGlassButton("CREATE", icon = Icons.Rounded.Add, height = 40.dp, onClick = { editingGoal = null; creating = true }) }
             )
         }
         item {
@@ -583,28 +853,41 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     title = "No savings goals yet",
                     message = "Save toward an Emergency Fund, Umrah, Car, or Home with progress tracking.",
                     actionLabel = "Create Goal",
-                    onAction = { creating = true }
+                    onAction = { editingGoal = null; creating = true }
                 )
             }
         } else {
             items(goals, key = { it.id }) { goal ->
                 val pct = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat() else 0f
-                MilkyCard(cornerRadius = 22.dp) {
+                val monthlyMin = AccountingEngine.goalMonthlyMinimum(goal)
+                MilkyCard(
+                    cornerRadius = 22.dp,
+                    onClick = { selectedGoalId = goal.id },
+                    modifier = Modifier.testTag("goal_card_${goal.id}")
+                ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(goal.name, style = MaterialTheme.typography.titleMedium)
                             Text("Target date: ${Formatters.formatDate(goal.targetDateMillis)}", style = MaterialTheme.typography.bodySmall)
                         }
-                        if (goal.isCompleted) SkeuoBadge("Completed", IncomeGreen, IncomeGreenSoft)
+                        if (goal.isCompleted) SkeuoBadge("Achieved", IncomeGreen, IncomeGreenSoft)
                         else SkeuoBadge("${String.format("%.0f", pct * 100)}%", GlassPurpleDeep, GlassPurpleSoft)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    SkeuoProgressBar(pct, colorStart = Color(0xFFECEFF6), colorEnd = Color(0xFFBCC4D6), height = 14.dp)
+                    SkeuoProgressBar(pct.coerceIn(0f, 1f), colorStart = Color(0xFFECEFF6), colorEnd = if (goal.isCompleted) IncomeGreen else GlassPurpleCore, height = 14.dp)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         "${Formatters.formatAmount(goal.currentAmount, sym, fmt, false)} of ${Formatters.formatAmount(goal.targetAmount, sym, fmt, false)}",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (!goal.isCompleted && monthlyMin > 0.0) {
+                        Text(
+                            "Min / month needed: ${Formatters.formatAmount(monthlyMin, sym, fmt, false)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GlassPurpleCore,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         LiquidGlassButton("Contribute", height = 40.dp, onClick = { movingGoal = goal to true }, modifier = Modifier.weight(1f))
@@ -616,31 +899,168 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    // Full-Screen Active Goal Detail (fragment_active_goal_details.xml parity)
+    selectedGoalId?.let { gId ->
+        val goal = goals.firstOrNull { it.id == gId }
+        if (goal != null) {
+            val moves = remember(goalMovements, goal.id) {
+                goalMovements.filter { it.goalId == goal.id }.sortedByDescending { it.dateMillis }
+            }
+            val lastMove = moves.firstOrNull()
+            val monthlyMin = AccountingEngine.goalMonthlyMinimum(goal)
+            val pct = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat() else 0f
+            val remaining = (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0)
+
+            FullScreenModalScreen(
+                title = goal.name,
+                subtitle = if (goal.isCompleted) "Goal achieved" else "Target: ${Formatters.formatDate(goal.targetDateMillis, settings.dateFormat)}",
+                onDismiss = { selectedGoalId = null },
+                trailingAction = {
+                    SkeuoIconButton(Icons.Rounded.Edit, "Edit goal", {
+                        selectedGoalId = null
+                        editingGoal = goal
+                        creating = true
+                    }, visualSize = 40.dp)
+                },
+                bottomBar = {
+                    SkeuoButton("Withdraw", { movingGoal = goal to false }, modifier = Modifier.weight(1f))
+                    LiquidGlassButton("Add Saving", { movingGoal = goal to true }, modifier = Modifier.weight(1f))
+                }
+            ) {
+                MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Goal Amount", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                        if (goal.isCompleted) SkeuoBadge("Achieved", IncomeGreen, IncomeGreenSoft)
+                        else SkeuoBadge("${String.format("%.0f", pct * 100)}%", GlassPurpleDeep, GlassPurpleSoft)
+                    }
+                    AmountText(
+                        "${Formatters.formatAmount(goal.currentAmount, sym, fmt, false)} / ${Formatters.formatAmount(goal.targetAmount, sym, fmt, false)}",
+                        color = if (goal.isCompleted) IncomeGreen else InkPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeuoProgressBar(pct.coerceIn(0f, 1f), colorStart = Color(0xFFECEFF6), colorEnd = if (goal.isCompleted) IncomeGreen else GlassPurpleCore, height = 14.dp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("Remaining", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                            Text(Formatters.formatAmount(remaining, sym, fmt, false), fontFamily = NumericFontFamily, fontWeight = FontWeight.Bold, color = InkPrimary)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Min Monthly Saving", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                            Text(
+                                Formatters.formatAmount(monthlyMin, sym, fmt, false),
+                                fontFamily = NumericFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = GlassPurpleDeep
+                            )
+                        }
+                    }
+                    if (lastMove != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            "Last ${if (lastMove.type == "CONTRIBUTION") "added" else "withdrawn"}: ${Formatters.formatAmount(lastMove.amount, sym, fmt, false)} on ${Formatters.formatDate(lastMove.dateMillis, settings.dateFormat)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary
+                        )
+                    }
+                    if (goal.description.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(goal.description, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SkeuoButton(
+                        text = if (goal.isCompleted) "Reopen Goal" else "Set Goal as Achieved",
+                        icon = if (goal.isCompleted) Icons.Rounded.Replay else Icons.Rounded.CheckCircle,
+                        tint = IncomeGreen,
+                        onClick = { vm.saveGoal(goal.copy(isCompleted = !goal.isCompleted)) },
+                        modifier = Modifier.weight(1f).testTag("toggle_goal_achieved_button")
+                    )
+                    SkeuoButton(
+                        text = "Delete",
+                        icon = Icons.Rounded.DeleteOutline,
+                        tint = ExpenseRed,
+                        onClick = { vm.deleteGoal(goal); selectedGoalId = null },
+                        modifier = Modifier.weight(0.55f)
+                    )
+                }
+                Text("Savings History (${moves.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (moves.isEmpty()) {
+                    MilkyCard(cornerRadius = 16.dp) {
+                        Text("No savings movements recorded yet. Tap Add Saving to start.", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    }
+                } else {
+                    moves.forEach { m ->
+                        val isDep = m.type == "CONTRIBUTION"
+                        MilkyCard(cornerRadius = 16.dp, contentPadding = PaddingValues(12.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                LiquidOrbIcon(
+                                    icon = if (isDep) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                                    lightColor = if (isDep) IncomeGreen else ExpenseRed,
+                                    coreColor = if (isDep) IncomeGreen else ExpenseRed,
+                                    deepColor = if (isDep) IncomeGreen else ExpenseRed,
+                                    size = 34.dp,
+                                    iconSize = 17.dp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(if (isDep) "Saving Added" else "Withdrawal", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    val sub = listOfNotNull(
+                                        Formatters.formatDate(m.dateMillis, settings.dateFormat),
+                                        m.accountId?.let { accMap[it]?.name },
+                                        m.note.takeIf { it.isNotBlank() }
+                                    ).joinToString(" • ")
+                                    Text(sub, style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                                }
+                                AmountText(
+                                    Formatters.formatAmount(if (isDep) m.amount else -m.amount, sym, fmt, false, includeSign = true),
+                                    color = if (isDep) IncomeGreen else ExpenseRed,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (creating) {
-        var name by remember { mutableStateOf("") }
-        var target by remember { mutableStateOf("") }
-        var saved by remember { mutableStateOf("") }
-        var desc by remember { mutableStateOf("") }
+        val editing = editingGoal
+        var name by remember(editing) { mutableStateOf(editing?.name.orEmpty()) }
+        var target by remember(editing) { mutableStateOf(editing?.targetAmount?.toString().orEmpty()) }
+        var saved by remember(editing) { mutableStateOf(editing?.currentAmount?.let { if (it == 0.0) "" else it.toString() }.orEmpty()) }
+        var desc by remember(editing) { mutableStateOf(editing?.description.orEmpty()) }
+        var monthsAhead by remember(editing) {
+            val diff = ((editing?.targetDateMillis ?: (System.currentTimeMillis() + 86400000L * 180)) - System.currentTimeMillis())
+            mutableStateOf(((diff / (86400000L * 30L)).toInt()).coerceIn(1, 120).toString())
+        }
         FullScreenModalScreen(
-            title = "New Savings Goal",
+            title = if (editing == null) "New Savings Goal" else "Edit Savings Goal",
             subtitle = "Track progress toward your target",
-            onDismiss = { creating = false },
+            onDismiss = { creating = false; editingGoal = null },
             bottomBar = {
-                SkeuoButton("Cancel", { creating = false }, modifier = Modifier.weight(1f))
+                SkeuoButton("Cancel", { creating = false; editingGoal = null }, modifier = Modifier.weight(1f))
                 LiquidGlassButton("Save", onClick = {
                     val t = target.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    if (t <= 0.0) return@LiquidGlassButton
                     val c = saved.replace(",", "").toDoubleOrNull() ?: 0.0
+                    val months = monthsAhead.toIntOrNull()?.coerceIn(1, 240) ?: 6
+                    val targetDate = Calendar.getInstance().apply { add(Calendar.MONTH, months) }.timeInMillis
                     vm.saveGoal(
                         SavingsGoalEntity(
-                            name = name.ifBlank { "Savings Goal" },
+                            id = editing?.id ?: 0L,
+                            name = name.trim().ifBlank { "Savings Goal" },
                             targetAmount = t,
                             currentAmount = c,
-                            targetDateMillis = System.currentTimeMillis() + 86400000L * 180,
-                            description = desc,
+                            targetDateMillis = editing?.targetDateMillis ?: targetDate,
+                            description = desc.trim(),
                             isCompleted = c >= t
                         )
                     )
-                    creating = false
+                    creating = false; editingGoal = null
                 }, modifier = Modifier.weight(1f))
             }
         ) {
@@ -649,6 +1069,9 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     SkeuoTextField(name, { name = it }, "Goal Name", placeholder = "Emergency Fund")
                     SkeuoTextField(target, { target = it }, "Target Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     SkeuoTextField(saved, { saved = it }, "Already Saved (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    if (editing == null) {
+                        SkeuoTextField(monthsAhead, { monthsAhead = it }, "Target Horizon (months)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
                     SkeuoTextField(desc, { desc = it }, "Description")
                 }
             }

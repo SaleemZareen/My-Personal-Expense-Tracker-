@@ -197,6 +197,10 @@ object ExportBackupManager {
                     put("amount", rem.amount ?: JSONObject.NULL)
                     put("dateMillis", rem.dateMillis); put("timeText", rem.timeText)
                     put("isCompleted", rem.isCompleted); put("createdAt", rem.createdAt)
+                    put("recurrence", rem.recurrence)
+                    put("accountId", rem.accountId ?: JSONObject.NULL)
+                    put("categoryId", rem.categoryId ?: JSONObject.NULL)
+                    put("vchType", rem.vchType)
                 })
             }
         })
@@ -552,7 +556,11 @@ object ExportBackupManager {
                         dateMillis = o.optLong("dateMillis", System.currentTimeMillis()),
                         timeText = o.optString("timeText", ""),
                         isCompleted = o.optBoolean("isCompleted", false),
-                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        recurrence = o.optString("recurrence", ReminderRecurrence.NEVER),
+                        accountId = if (o.isNull("accountId")) null else o.optLong("accountId"),
+                        categoryId = if (o.isNull("categoryId")) null else o.optLong("categoryId"),
+                        vchType = o.optString("vchType", TransactionType.EXPENSE)
                     )
                 )
             }

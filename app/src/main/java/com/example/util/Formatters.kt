@@ -277,6 +277,10 @@ object Formatters {
 
     fun startOfCurrentMonth(): Long = periodDateRange(PeriodFilter.THIS_MONTH).startMillis
     fun endOfCurrentMonth(): Long = periodDateRange(PeriodFilter.THIS_MONTH).endMillis
+    fun startOfCurrentQuarter(): Long = periodDateRange(PeriodFilter.QUARTERLY).startMillis
+    fun endOfCurrentQuarter(): Long = periodDateRange(PeriodFilter.QUARTERLY).endMillis
+    fun startOfCurrentHalfYear(): Long = periodDateRange(PeriodFilter.HALF_YEARLY).startMillis
+    fun endOfCurrentHalfYear(): Long = periodDateRange(PeriodFilter.HALF_YEARLY).endMillis
     fun startOfCurrentYear(): Long = periodDateRange(PeriodFilter.THIS_YEAR).startMillis
     fun endOfCurrentYear(): Long = periodDateRange(PeriodFilter.THIS_YEAR).endMillis
 

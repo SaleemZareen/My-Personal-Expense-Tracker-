@@ -18,11 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.*
+import com.example.data.repo.AccountingEngine
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
 import com.example.ui.viewmodel.MainTab
 import com.example.ui.viewmodel.MoreRoute
+import com.example.ui.viewmodel.TransactionFilterState
 import com.example.ui.viewmodel.TransactionSortMode
 import com.example.util.Formatters
 import com.example.util.PeriodFilter
@@ -42,6 +44,7 @@ fun TransactionsScreen(
     modifier: Modifier = Modifier
 ) {
     val txs by vm.filteredTransactions.collectAsStateWithLifecycle()
+    val allTransactions by vm.transactions.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val filter by vm.txFilter.collectAsStateWithLifecycle()
@@ -51,11 +54,32 @@ fun TransactionsScreen(
     val catMap = remember(categories) { categories.associateBy { it.id } }
 
     val selectedPeriod by vm.selectedPeriod.collectAsStateWithLifecycle()
+    val customStart by vm.customStartMillis.collectAsStateWithLifecycle()
+    val customEnd by vm.customEndMillis.collectAsStateWithLifecycle()
     var showFilters by remember { mutableStateOf(false) }
     var showSortDialog by remember { mutableStateOf(false) }
     var bulkMode by remember { mutableStateOf(false) }
     val selectedIds = remember { mutableStateListOf<Long>() }
     var confirmBulkDelete by remember { mutableStateOf(false) }
+
+    val activeRange = remember(selectedPeriod, customStart, customEnd, filter.query) {
+        if (filter.query.isNotBlank()) Formatters.periodDateRange(PeriodFilter.ALL_TIME)
+        else Formatters.periodDateRange(selectedPeriod, customStart, customEnd)
+    }
+    val openingBalance = remember(accounts, allTransactions, activeRange, filter.accountFilterId) {
+        AccountingEngine.periodOpeningBalance(
+            accounts = accounts,
+            transactions = allTransactions,
+            periodStartMillis = activeRange.startMillis,
+            accountId = filter.accountFilterId
+        )
+    }
+    val activeFilterCount = listOfNotNull(
+        filter.typeFilter,
+        filter.accountFilterId,
+        filter.categoryFilterId,
+        filter.query.takeIf { it.isNotBlank() }
+    ).size
 
     val totalIn = txs.filter { it.type == TransactionType.INCOME || it.type == TransactionType.REFUND }.sumOf { it.amount }
     val totalOut = txs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
@@ -383,8 +407,73 @@ fun TransactionsScreen(
             }
         }
 
-        // Running summary strip
+        // Applied filter indicator strip with quick Clear button (decompiled dialog_filter_activities parity)
+        if (activeFilterCount > 0) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    SkeuoBadge("$activeFilterCount filter(s) applied", GlassPurpleDeep, GlassPurpleSoft)
+                    filter.accountFilterId?.let { id ->
+                        accMap[id]?.name?.let { name ->
+                            SkeuoBadge(name, InkPrimary, Color.White)
+                        }
+                    }
+                    filter.categoryFilterId?.let { id ->
+                        catMap[id]?.name?.let { name ->
+                            SkeuoBadge(name, InkPrimary, Color.White)
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        vm.updateFilter {
+                            TransactionFilterState(sortMode = it.sortMode, sortByAmountDesc = it.sortByAmountDesc)
+                        }
+                    },
+                    modifier = Modifier.testTag("tx_clear_filters_button")
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear filters", tint = ExpenseRed, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Clear", color = ExpenseRed, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Running summary strip + Opening Balance banner (QueryUtils.g parity)
         Spacer(modifier = Modifier.height(10.dp))
+        MilkyCard(
+            cornerRadius = 16.dp,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().testTag("tx_opening_balance_banner")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (selectedPeriod == PeriodFilter.ALL_TIME) "Initial opening balance"
+                    else "Opening balance (${selectedPeriod.label})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkSecondary
+                )
+                AmountText(
+                    Formatters.formatAmount(openingBalance, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                    color = if (openingBalance < 0) ExpenseRed else GlassPurpleDeep,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)

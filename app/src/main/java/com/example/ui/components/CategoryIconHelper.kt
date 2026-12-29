@@ -41,7 +41,9 @@ object CategoryIcons {
         "wallet" to Icons.Rounded.AccountBalanceWallet,
         "star" to Icons.Rounded.Star,
         "category" to Icons.Rounded.Category,
-        "phone_android" to Icons.Rounded.PhoneAndroid
+        "phone_android" to Icons.Rounded.PhoneAndroid,
+        "security" to Icons.Rounded.Security,
+        "calendar_month" to Icons.Rounded.CalendarMonth
     )
 
     fun iconFor(key: String): ImageVector =

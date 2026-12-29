@@ -56,8 +56,36 @@ object CategoryType {
 
 object BudgetPeriodType {
     const val MONTHLY = "MONTHLY"
+    const val QUARTERLY = "QUARTERLY"
+    const val HALF_YEARLY = "HALF_YEARLY"
     const val YEARLY = "YEARLY"
     const val CUSTOM = "CUSTOM"
+
+    val all = listOf(MONTHLY, QUARTERLY, HALF_YEARLY, YEARLY)
+
+    fun label(type: String): String = when (type) {
+        MONTHLY -> "Monthly"
+        QUARTERLY -> "Quarterly"
+        HALF_YEARLY -> "Half-Yearly"
+        YEARLY -> "Yearly"
+        else -> "Custom"
+    }
+}
+
+object ReminderRecurrence {
+    const val NEVER = "NEVER"
+    const val DAILY = "DAILY"
+    const val WEEKLY = "WEEKLY"
+    const val MONTHLY = "MONTHLY"
+
+    val all = listOf(NEVER, DAILY, WEEKLY, MONTHLY)
+
+    fun label(value: String): String = when (value.uppercase()) {
+        DAILY -> "Daily"
+        WEEKLY -> "Weekly"
+        MONTHLY -> "Monthly"
+        else -> "Never"
+    }
 }
 
 object DebtDirection {
@@ -306,7 +334,11 @@ data class ReminderEntity(
     val dateMillis: Long,
     val timeText: String = "",
     val isCompleted: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val recurrence: String = ReminderRecurrence.NEVER,
+    val accountId: Long? = null,
+    val categoryId: Long? = null,
+    val vchType: String = TransactionType.EXPENSE
 )
 
 @Entity(tableName = "events", indices = [Index("name")])
