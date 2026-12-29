@@ -277,22 +277,21 @@ fun MigrationCenterScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     }
 
     rollbackTargetId?.let { id ->
-        AlertDialog(
-            onDismissRequest = { rollbackTargetId = null },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Rollback Import Batch?") },
-            text = { Text("This safely reverses every imported transaction, removes accounts/categories created exclusively by this batch, and clears its staged raw rows.") },
-            confirmButton = {
-                LiquidGlassButton(
-                    text = "Confirm Rollback",
-                    accentStart = ExpenseRed,
-                    accentEnd = ExpenseRed,
-                    onClick = { vm.rollbackBatch(id); rollbackTargetId = null }
-                )
-            },
-            dismissButton = { SkeuoButton("Cancel", { rollbackTargetId = null }) }
-        )
+        FullScreenInfoDialog(
+            title = "Rollback Import Batch?",
+            icon = Icons.Rounded.RestoreFromTrash,
+            accentColor = ExpenseRed,
+            primaryAccent = ExpenseRed,
+            primaryLabel = "Confirm Rollback",
+            onDismiss = { rollbackTargetId = null },
+            onPrimary = { vm.rollbackBatch(id); rollbackTargetId = null }
+        ) {
+            Text(
+                "This safely reverses every imported transaction, removes accounts/categories created exclusively by this batch, and clears its staged raw rows.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkSecondary
+            )
+        }
     }
 }
 

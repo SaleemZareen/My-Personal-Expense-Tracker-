@@ -55,7 +55,33 @@ data class UserSettings(
     // Non-secret portable backup encryption metadata (NO plaintext recovery password or key stored here!)
     val backupPasswordVerifier: String = "",
     val backupEncryptionMode: String = "",
-    val backupPasswordUpdatedAtMillis: Long = 0L
+    val backupPasswordUpdatedAtMillis: Long = 0L,
+    // Extended profile fields (decompiled Edit Profile parity)
+    val profilePhone: String = "",
+    val profileDob: String = "",
+    val profileGender: String = "",
+    val profileUserType: String = "",
+    // Local Address & Location preferences (privacy-friendly, local only)
+    val locationTaggingEnabled: Boolean = false,
+    val addressCity: String = "",
+    val addressArea: String = "",
+    val addressStreet: String = "",
+    // Notification & Reminder Auto-Post preferences
+    val notificationsEnabled: Boolean = true,
+    val budgetAlertsEnabled: Boolean = true,
+    val reminderAutoPostEnabled: Boolean = false,
+    // Travel Mode trip date range
+    val travelStartDateMillis: Long = 0L,
+    val travelEndDateMillis: Long = 0L,
+    // Manage Dashboard section visibility switches
+    val dashShowOverview: Boolean = true,
+    val dashShowAccounts: Boolean = true,
+    val dashShowExpenseBreakdown: Boolean = true,
+    val dashShowIncomeBreakdown: Boolean = true,
+    val dashShowBudgets: Boolean = true,
+    val dashShowRecentTransactions: Boolean = true,
+    // First-launch presentation walkthrough completion state
+    val hasCompletedOnboarding: Boolean = false
 )
 
 class UserPreferences(private val context: Context) {
@@ -95,6 +121,26 @@ class UserPreferences(private val context: Context) {
         val BACKUP_PASSWORD_VERIFIER = stringPreferencesKey("backup_password_verifier")
         val BACKUP_ENCRYPTION_MODE = stringPreferencesKey("backup_encryption_mode")
         val BACKUP_PASSWORD_UPDATED_MILLIS = androidx.datastore.preferences.core.longPreferencesKey("backup_password_updated_millis")
+        val PROFILE_PHONE = stringPreferencesKey("profile_phone")
+        val PROFILE_DOB = stringPreferencesKey("profile_dob")
+        val PROFILE_GENDER = stringPreferencesKey("profile_gender")
+        val PROFILE_USER_TYPE = stringPreferencesKey("profile_user_type")
+        val LOCATION_TAGGING_ENABLED = booleanPreferencesKey("location_tagging_enabled")
+        val ADDRESS_CITY = stringPreferencesKey("address_city")
+        val ADDRESS_AREA = stringPreferencesKey("address_area")
+        val ADDRESS_STREET = stringPreferencesKey("address_street")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val BUDGET_ALERTS_ENABLED = booleanPreferencesKey("budget_alerts_enabled")
+        val REMINDER_AUTO_POST_ENABLED = booleanPreferencesKey("reminder_auto_post_enabled")
+        val TRAVEL_START_DATE_MILLIS = androidx.datastore.preferences.core.longPreferencesKey("travel_start_date_millis")
+        val TRAVEL_END_DATE_MILLIS = androidx.datastore.preferences.core.longPreferencesKey("travel_end_date_millis")
+        val DASH_SHOW_OVERVIEW = booleanPreferencesKey("dash_show_overview")
+        val DASH_SHOW_ACCOUNTS = booleanPreferencesKey("dash_show_accounts")
+        val DASH_SHOW_EXPENSE_BREAKDOWN = booleanPreferencesKey("dash_show_expense_breakdown")
+        val DASH_SHOW_INCOME_BREAKDOWN = booleanPreferencesKey("dash_show_income_breakdown")
+        val DASH_SHOW_BUDGETS = booleanPreferencesKey("dash_show_budgets")
+        val DASH_SHOW_RECENT_TRANSACTIONS = booleanPreferencesKey("dash_show_recent_transactions")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -113,7 +159,7 @@ class UserPreferences(private val context: Context) {
             profileEmail = prefs[Keys.PROFILE_EMAIL] ?: "",
             financialYearStartMonth = prefs[Keys.FY_START_MONTH] ?: 1,
             countryCode = prefs[Keys.COUNTRY_CODE] ?: "PK",
-            decimalPlaces = (prefs[Keys.DECIMAL_PLACES] ?: 0).coerceIn(0, 2),
+            decimalPlaces = (prefs[Keys.DECIMAL_PLACES] ?: 0).coerceIn(0, 3),
             travelModeEnabled = prefs[Keys.TRAVEL_MODE_ENABLED] ?: false,
             travelCurrencyCode = prefs[Keys.TRAVEL_CURRENCY_CODE] ?: "USD",
             travelCurrencySymbol = prefs[Keys.TRAVEL_CURRENCY_SYMBOL] ?: "$",
@@ -133,7 +179,27 @@ class UserPreferences(private val context: Context) {
             backupHistoryJson = prefs[Keys.BACKUP_HISTORY_JSON] ?: "[]",
             backupPasswordVerifier = prefs[Keys.BACKUP_PASSWORD_VERIFIER] ?: "",
             backupEncryptionMode = prefs[Keys.BACKUP_ENCRYPTION_MODE] ?: "",
-            backupPasswordUpdatedAtMillis = prefs[Keys.BACKUP_PASSWORD_UPDATED_MILLIS] ?: 0L
+            backupPasswordUpdatedAtMillis = prefs[Keys.BACKUP_PASSWORD_UPDATED_MILLIS] ?: 0L,
+            profilePhone = prefs[Keys.PROFILE_PHONE] ?: "",
+            profileDob = prefs[Keys.PROFILE_DOB] ?: "",
+            profileGender = prefs[Keys.PROFILE_GENDER] ?: "",
+            profileUserType = prefs[Keys.PROFILE_USER_TYPE] ?: "",
+            locationTaggingEnabled = prefs[Keys.LOCATION_TAGGING_ENABLED] ?: false,
+            addressCity = prefs[Keys.ADDRESS_CITY] ?: "",
+            addressArea = prefs[Keys.ADDRESS_AREA] ?: "",
+            addressStreet = prefs[Keys.ADDRESS_STREET] ?: "",
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            budgetAlertsEnabled = prefs[Keys.BUDGET_ALERTS_ENABLED] ?: true,
+            reminderAutoPostEnabled = prefs[Keys.REMINDER_AUTO_POST_ENABLED] ?: false,
+            travelStartDateMillis = prefs[Keys.TRAVEL_START_DATE_MILLIS] ?: 0L,
+            travelEndDateMillis = prefs[Keys.TRAVEL_END_DATE_MILLIS] ?: 0L,
+            dashShowOverview = prefs[Keys.DASH_SHOW_OVERVIEW] ?: true,
+            dashShowAccounts = prefs[Keys.DASH_SHOW_ACCOUNTS] ?: true,
+            dashShowExpenseBreakdown = prefs[Keys.DASH_SHOW_EXPENSE_BREAKDOWN] ?: true,
+            dashShowIncomeBreakdown = prefs[Keys.DASH_SHOW_INCOME_BREAKDOWN] ?: true,
+            dashShowBudgets = prefs[Keys.DASH_SHOW_BUDGETS] ?: true,
+            dashShowRecentTransactions = prefs[Keys.DASH_SHOW_RECENT_TRANSACTIONS] ?: true,
+            hasCompletedOnboarding = prefs[Keys.ONBOARDING_COMPLETED] ?: false
         )
     }
 
@@ -194,7 +260,7 @@ class UserPreferences(private val context: Context) {
     }
 
     suspend fun setDecimalPlaces(places: Int) {
-        context.settingsDataStore.edit { it[Keys.DECIMAL_PLACES] = places.coerceIn(0, 2) }
+        context.settingsDataStore.edit { it[Keys.DECIMAL_PLACES] = places.coerceIn(0, 3) }
     }
 
     suspend fun setTravelMode(
@@ -202,7 +268,9 @@ class UserPreferences(private val context: Context) {
         currencyCode: String,
         currencySymbol: String,
         exchangeRate: Double,
-        location: String
+        location: String,
+        startDateMillis: Long = 0L,
+        endDateMillis: Long = 0L
     ) {
         context.settingsDataStore.edit {
             it[Keys.TRAVEL_MODE_ENABLED] = enabled
@@ -210,11 +278,77 @@ class UserPreferences(private val context: Context) {
             it[Keys.TRAVEL_CURRENCY_SYMBOL] = currencySymbol
             it[Keys.TRAVEL_EXCHANGE_RATE] = exchangeRate.coerceAtLeast(0.0001)
             it[Keys.TRAVEL_LOCATION] = location.trim()
+            it[Keys.TRAVEL_START_DATE_MILLIS] = startDateMillis.coerceAtLeast(0L)
+            it[Keys.TRAVEL_END_DATE_MILLIS] = endDateMillis.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun setProfileDetails(
+        name: String,
+        email: String,
+        phone: String,
+        dob: String,
+        gender: String,
+        userType: String
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.PROFILE_NAME] = name.trim()
+            it[Keys.PROFILE_EMAIL] = email.trim()
+            it[Keys.PROFILE_PHONE] = phone.trim()
+            it[Keys.PROFILE_DOB] = dob.trim()
+            it[Keys.PROFILE_GENDER] = gender.trim()
+            it[Keys.PROFILE_USER_TYPE] = userType.trim()
+        }
+    }
+
+    suspend fun setLocationTaggingEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.LOCATION_TAGGING_ENABLED] = enabled }
+    }
+
+    suspend fun setAddress(city: String, area: String, street: String) {
+        context.settingsDataStore.edit {
+            it[Keys.ADDRESS_CITY] = city.trim()
+            it[Keys.ADDRESS_AREA] = area.trim()
+            it[Keys.ADDRESS_STREET] = street.trim()
+        }
+    }
+
+    suspend fun setNotificationPreferences(
+        notificationsEnabled: Boolean,
+        budgetAlertsEnabled: Boolean,
+        reminderAutoPostEnabled: Boolean
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.NOTIFICATIONS_ENABLED] = notificationsEnabled
+            it[Keys.BUDGET_ALERTS_ENABLED] = budgetAlertsEnabled
+            it[Keys.REMINDER_AUTO_POST_ENABLED] = reminderAutoPostEnabled
+        }
+    }
+
+    suspend fun setDashboardSections(
+        overview: Boolean,
+        accounts: Boolean,
+        expenseBreakdown: Boolean,
+        incomeBreakdown: Boolean,
+        budgets: Boolean,
+        recentTransactions: Boolean
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.DASH_SHOW_OVERVIEW] = overview
+            it[Keys.DASH_SHOW_ACCOUNTS] = accounts
+            it[Keys.DASH_SHOW_EXPENSE_BREAKDOWN] = expenseBreakdown
+            it[Keys.DASH_SHOW_INCOME_BREAKDOWN] = incomeBreakdown
+            it[Keys.DASH_SHOW_BUDGETS] = budgets
+            it[Keys.DASH_SHOW_RECENT_TRANSACTIONS] = recentTransactions
         }
     }
 
     suspend fun setDrawerPinned(pinned: Boolean) {
         context.settingsDataStore.edit { it[Keys.DRAWER_PINNED] = pinned }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
     }
 
     suspend fun setGoogleAccount(accountId: String, displayName: String, email: String, photoUrl: String) {

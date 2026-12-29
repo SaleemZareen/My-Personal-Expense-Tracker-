@@ -149,13 +149,31 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var desc by remember { mutableStateOf("") }
         var accId by remember { mutableStateOf<Long?>(accounts.firstOrNull { !it.isArchived }?.id) }
         var err by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { creating = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("New Debt / Lending Record") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FullScreenModalScreen(
+            title = "New Debt / Lending Record",
+            subtitle = "Tracks borrowed & lent money accurately",
+            onDismiss = { creating = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { creating = false }, modifier = Modifier.weight(1f))
+                LiquidGlassButton("Save", onClick = {
+                    val amt = principal.replace(",", "").toDoubleOrNull()
+                    if (person.isBlank()) { err = "Person name is required."; return@LiquidGlassButton }
+                    if (amt == null || amt <= 0.0) { err = "Enter a valid positive amount."; return@LiquidGlassButton }
+                    vm.saveDebt(
+                        DebtRecordEntity(
+                            personName = person.trim(),
+                            direction = direction,
+                            principalAmount = amt,
+                            description = desc.trim()
+                        ),
+                        accountId = accId
+                    )
+                    creating = false
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SkeuoChip("Owed to Me", direction == DebtDirection.OWED_TO_ME, { direction = DebtDirection.OWED_TO_ME })
                         SkeuoChip("I Owe", direction == DebtDirection.I_OWE, { direction = DebtDirection.I_OWE })
@@ -179,26 +197,8 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     SkeuoTextField(desc, { desc = it }, "Description / Terms")
                     if (err.isNotEmpty()) Text(err, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
                 }
-            },
-            confirmButton = {
-                LiquidGlassButton("Save", onClick = {
-                    val amt = principal.replace(",", "").toDoubleOrNull()
-                    if (person.isBlank()) { err = "Person name is required."; return@LiquidGlassButton }
-                    if (amt == null || amt <= 0.0) { err = "Enter a valid positive amount."; return@LiquidGlassButton }
-                    vm.saveDebt(
-                        DebtRecordEntity(
-                            personName = person.trim(),
-                            direction = direction,
-                            principalAmount = amt,
-                            description = desc.trim()
-                        ),
-                        accountId = accId
-                    )
-                    creating = false
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { creating = false }) }
-        )
+            }
+        }
     }
 
     repaying?.let { debt ->
@@ -206,15 +206,25 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var amtText by remember { mutableStateOf(String.format("%.2f", rem)) }
         var accId by remember { mutableStateOf<Long?>(accounts.firstOrNull { !it.isArchived }?.id) }
         var note by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { repaying = null },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Repayment: ${debt.personName}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Outstanding: ${Formatters.formatAmount(rem, sym, fmt)}", style = MaterialTheme.typography.bodySmall)
+        FullScreenModalScreen(
+            title = "Record Repayment",
+            subtitle = debt.personName,
+            onDismiss = { repaying = null },
+            bottomBar = {
+                SkeuoButton("Cancel", { repaying = null }, modifier = Modifier.weight(1f))
+                LiquidGlassButton("Post Repayment", onClick = {
+                    val amt = amtText.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    if (amt <= 0.0) return@LiquidGlassButton
+                    vm.recordDebtRepayment(debt.id, amt, accId, note)
+                    repaying = null
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Outstanding: ${Formatters.formatAmount(rem, sym, fmt)}", style = MaterialTheme.typography.bodyMedium, color = InkPrimary, fontWeight = FontWeight.SemiBold)
                     SkeuoTextField(amtText, { amtText = it }, "Repayment Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("Linked account (optional)", style = MaterialTheme.typography.labelSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item { SkeuoChip("No Account", accId == null, { accId = null }) }
                         items(accounts.filter { !it.isArchived }, key = { it.id }) { a ->
@@ -223,17 +233,8 @@ fun DebtsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     }
                     SkeuoTextField(note, { note = it }, "Note")
                 }
-            },
-            confirmButton = {
-                LiquidGlassButton("Post Repayment", onClick = {
-                    val amt = amtText.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
-                    if (amt <= 0.0) return@LiquidGlassButton
-                    vm.recordDebtRepayment(debt.id, amt, accId, note)
-                    repaying = null
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { repaying = null }) }
-        )
+            }
+        }
     }
 }
 
@@ -307,40 +308,12 @@ fun RecurringScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var accId by remember { mutableStateOf(accounts.firstOrNull { !it.isArchived }?.id ?: 0L) }
         var catId by remember { mutableStateOf<Long?>(null) }
 
-        AlertDialog(
-            onDismissRequest = { creating = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("New Recurring Rule") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkeuoTextField(title, { title = it }, "Title", placeholder = "Apartment Rent / Salary")
-                    SkeuoTextField(amount, { amount = it }, "Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf(TransactionType.INCOME, TransactionType.EXPENSE, TransactionType.TRANSFER)) { t ->
-                            SkeuoChip(TransactionType.label(t), type == t, { type = t })
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(RecurrenceFrequency.all) { f ->
-                            SkeuoChip(f.lowercase().replaceFirstChar { it.uppercase() }, freq == f, { freq = f })
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(accounts.filter { !it.isArchived }, key = { it.id }) { a ->
-                            SkeuoChip(a.name, accId == a.id, { accId = a.id })
-                        }
-                    }
-                    if (categories.isNotEmpty() && type != TransactionType.TRANSFER) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(categories.filter { !it.isArchived }, key = { it.id }) { c ->
-                                SkeuoChip(c.name, catId == c.id, { catId = c.id })
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
+        FullScreenModalScreen(
+            title = "New Recurring Rule",
+            subtitle = "Schedule bills, salary, or regular transfers",
+            onDismiss = { creating = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { creating = false }, modifier = Modifier.weight(1f))
                 LiquidGlassButton("Save", onClick = {
                     val amt = amount.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
                     if (accId == 0L || title.isBlank()) return@LiquidGlassButton
@@ -356,10 +329,42 @@ fun RecurringScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         )
                     )
                     creating = false
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { creating = false }) }
-        )
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SkeuoTextField(title, { title = it }, "Title", placeholder = "Apartment Rent / Salary")
+                    SkeuoTextField(amount, { amount = it }, "Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("Type", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf(TransactionType.INCOME, TransactionType.EXPENSE, TransactionType.TRANSFER)) { t ->
+                            SkeuoChip(TransactionType.label(t), type == t, { type = t })
+                        }
+                    }
+                    Text("Frequency", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(RecurrenceFrequency.all) { f ->
+                            SkeuoChip(f.lowercase().replaceFirstChar { it.uppercase() }, freq == f, { freq = f })
+                        }
+                    }
+                    Text("Account", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(accounts.filter { !it.isArchived }, key = { it.id }) { a ->
+                            SkeuoChip(a.name, accId == a.id, { accId = a.id })
+                        }
+                    }
+                    if (categories.isNotEmpty() && type != TransactionType.TRANSFER) {
+                        Text("Category", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(categories.filter { !it.isArchived }, key = { it.id }) { c ->
+                                SkeuoChip(c.name, catId == c.id, { catId = c.id })
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -413,28 +418,28 @@ fun ContactsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var phone by remember { mutableStateOf("") }
         var email by remember { mutableStateOf("") }
         var notes by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { creating = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Add Contact") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkeuoTextField(name, { name = it }, "Full Name")
-                    SkeuoTextField(phone, { phone = it }, "Phone")
-                    SkeuoTextField(email, { email = it }, "Email")
-                    SkeuoTextField(notes, { notes = it }, "Notes")
-                }
-            },
-            confirmButton = {
+        FullScreenModalScreen(
+            title = "Add Contact",
+            subtitle = "Link contacts to lending & debt records",
+            onDismiss = { creating = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { creating = false }, modifier = Modifier.weight(1f))
                 LiquidGlassButton("Save", onClick = {
                     if (name.isNotBlank()) {
                         vm.saveContact(ContactEntity(name = name.trim(), phone = phone.trim(), email = email.trim(), notes = notes.trim()))
                         creating = false
                     }
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { creating = false }) }
-        )
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SkeuoTextField(name, { name = it }, "Full Name")
+                    SkeuoTextField(phone, { phone = it }, "Phone")
+                    SkeuoTextField(email, { email = it }, "Email")
+                    SkeuoTextField(notes, { notes = it }, "Notes")
+                }
+            }
+        }
     }
 }

@@ -221,8 +221,25 @@ fun DashboardScreen(
             }
 
             // 2. Hero "What You Have" Card with 2x3 Account Balance Quick Grid + Add tile (PDF p.7)
-            item {
-                val activeAccs = accounts.filter { !it.isArchived }.sortedByDescending { it.currentBalance }.take(6)
+            if (settings.dashShowAccounts) item {
+                val activeAccs = remember(accounts, transactions) {
+                    val txCounts = mutableMapOf<Long, Int>()
+                    transactions.forEach { tx ->
+                        txCounts[tx.accountId] = (txCounts[tx.accountId] ?: 0) + 1
+                        tx.toAccountId?.let { toId -> txCounts[toId] = (txCounts[toId] ?: 0) + 1 }
+                    }
+                    val pool = accounts.filter { !it.isArchived }
+                    val realTypes = pool
+                        .filter { !isGenericPlaceholderAccount(it, txCounts[it.id] ?: 0) }
+                        .map { it.type }
+                        .toSet()
+                    pool
+                        .filter { acc ->
+                            !(acc.type in realTypes && isGenericPlaceholderAccount(acc, txCounts[acc.id] ?: 0))
+                        }
+                        .sortedByDescending { it.currentBalance }
+                        .take(6)
+                }
                 MilkyCard(
                     cornerRadius = 24.dp,
                     elevation = 14.dp,
@@ -431,7 +448,7 @@ fun DashboardScreen(
             }
 
             // 4. Spending Overview Card with 3D Extruded Glossy Pie Chart + Period Dropdown Pill
-            item {
+            if (settings.dashShowOverview) item {
                 MilkyCard(
                     cornerRadius = 24.dp,
                     elevation = 14.dp,
@@ -599,7 +616,7 @@ fun DashboardScreen(
             }
 
             // 6. Unified Recent Transactions Molded Card with 3D Glossy Category Orbs
-            item {
+            if (settings.dashShowRecentTransactions) item {
                 MilkyCard(
                     cornerRadius = 24.dp,
                     elevation = 14.dp,
@@ -694,7 +711,7 @@ fun DashboardScreen(
             }
 
             // 6b. "Your Budget" Card with CREATE button (PDF p.8)
-            item {
+            if (settings.dashShowBudgets) item {
                 MilkyCard(cornerRadius = 24.dp, elevation = 12.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -742,7 +759,7 @@ fun DashboardScreen(
             }
 
             // 7. Liquid Balance Breakdown (Cash / Bank / Wallet) & Net Worth Snapshot
-            item {
+            if (settings.dashShowExpenseBreakdown) item {
                 MilkyCard(cornerRadius = 24.dp, elevation = 12.dp) {
                     Text("Account & Net Worth Summary", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
                     Spacer(modifier = Modifier.height(12.dp))
@@ -777,7 +794,7 @@ fun DashboardScreen(
             }
 
             // 8. 3D Cylindrical Income vs Expenses Chart
-            item {
+            if (settings.dashShowIncomeBreakdown) item {
                 MilkyCard(cornerRadius = 24.dp, elevation = 12.dp) {
                     Text("Income vs Expenses", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
                     Text("Last 6 months • transfers excluded", style = MaterialTheme.typography.bodySmall)
@@ -787,7 +804,7 @@ fun DashboardScreen(
             }
 
             // 9. Net Worth Progression Curve
-            item {
+            if (settings.dashShowIncomeBreakdown) item {
                 MilkyCard(cornerRadius = 24.dp, elevation = 12.dp) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Savings Goals Progress", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
@@ -1143,26 +1160,26 @@ fun CustomDateRangeDialog(
     var endText by remember { mutableStateOf(Formatters.formatDate(Formatters.endOfCurrentMonth(), "yyyy-MM-dd")) }
     var error by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text("Custom Date Range", style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SkeuoTextField(startText, { startText = it }, "Start Date (YYYY-MM-DD)", placeholder = "2026-01-01")
-                SkeuoTextField(endText, { endText = it }, "End Date (YYYY-MM-DD)", placeholder = "2026-12-31")
-                if (error.isNotEmpty()) Text(error, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = {
+    FullScreenModalScreen(
+        title = "Custom Date Range",
+        subtitle = "Filter dashboard & reports between two dates",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SkeuoButton("Cancel", onDismiss, modifier = Modifier.weight(1f))
             LiquidGlassButton("Apply", onClick = {
                 val s = Formatters.parseFlexibleDate(startText)
                 val e = Formatters.parseFlexibleDate(endText)
                 if (s == null || e == null || e < s) error = "Enter valid dates (start <= end)."
                 else onApply(s, e + 86399999L)
-            })
-        },
-        dismissButton = { SkeuoButton("Cancel", onDismiss) }
-    )
+            }, modifier = Modifier.weight(1f))
+        }
+    ) {
+        MilkyCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SkeuoTextField(startText, { startText = it }, "Start Date (YYYY-MM-DD)", placeholder = "2026-01-01")
+                SkeuoTextField(endText, { endText = it }, "End Date (YYYY-MM-DD)", placeholder = "2026-12-31")
+                if (error.isNotEmpty()) Text(error, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
 }

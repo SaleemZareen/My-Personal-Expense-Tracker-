@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -612,44 +613,42 @@ fun ReportsScreen(
             PeriodFilter.THIS_YEAR,
             PeriodFilter.ALL_TIME
         )
-        AlertDialog(
-            onDismissRequest = { showIntervalDialog = false },
-            containerColor = MilkyWhite,
-            title = { Text("Choose Interval", fontWeight = FontWeight.Bold, color = InkPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    intervals.forEach { p ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selectedPeriod == p) Color.White else Color.Transparent)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selectedPeriod == p,
-                                onClick = {
-                                    vm.setPeriod(p)
-                                    showIntervalDialog = false
-                                }
-                            )
-                            Text(
-                                p.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (selectedPeriod == p) FontWeight.Bold else FontWeight.Normal,
-                                color = InkPrimary
-                            )
-                        }
+        FullScreenModalScreen(
+            title = "Choose Interval",
+            subtitle = "Select reporting time window",
+            onDismiss = { showIntervalDialog = false }
+        ) {
+            MilkyCard(cornerRadius = 22.dp, contentPadding = PaddingValues(10.dp)) {
+                intervals.forEach { p ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selectedPeriod == p) GlassPurpleSoft else Color.Transparent)
+                            .clickable {
+                                vm.setPeriod(p)
+                                showIntervalDialog = false
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selectedPeriod == p,
+                            onClick = {
+                                vm.setPeriod(p)
+                                showIntervalDialog = false
+                            }
+                        )
+                        Text(
+                            p.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selectedPeriod == p) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selectedPeriod == p) GlassPurpleDeep else InkPrimary
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showIntervalDialog = false }) {
-                    Text("Close", color = GlassPurpleCore)
-                }
             }
-        )
+        }
     }
 }
 

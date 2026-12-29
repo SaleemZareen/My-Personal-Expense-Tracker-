@@ -453,10 +453,32 @@ class BackupAndAccountsTest {
 
     @Test
     fun providerCatalog_containsMajorPakistanBanksAndWallets() {
-        assertTrue(FinancialProviderCatalog.pakistanBanks.size >= 25)
+        assertTrue(FinancialProviderCatalog.pakistanBanks.size >= 30)
         assertTrue(FinancialProviderCatalog.pakistanWallets.size >= 12)
+        val requiredBanksWithLogos = listOf(
+            "PK_HBL", "PK_MEEZAN", "PK_UBL", "PK_MCB", "PK_ABL",
+            "PK_ALFALAH", "PK_ALHABIB", "PK_NBP", "PK_BOP", "PK_SCB",
+            "PK_ASKARI", "PK_FAISAL", "PK_HABIBMETRO", "PK_JS", "PK_SONERI",
+            "PK_BANKISLAMI", "PK_SILK", "PK_MAKRAMAH", "PK_SINDH", "PK_ALBARAKA",
+            "PK_SAMBA", "PK_BOK", "PK_FWBL", "PK_ZTBL", "PK_FINCA",
+            "PK_DEUTSCHE", "PK_EMAAN", "PK_SBP", "PK_CITI"
+        )
+        requiredBanksWithLogos.forEach { code ->
+            val bank = FinancialProviderCatalog.findByCode(code)
+            assertNotNull("Expected bank $code", bank)
+            assertNotNull("Expected logo drawable for bank $code", bank!!.logoResId)
+        }
+        val requiredWalletsWithLogos = listOf(
+            "PK_W_JAZZCASH", "PK_W_EASYPAISA", "PK_W_SADAPAY", "PK_W_NAYAPAY",
+            "PK_W_UPAISA", "PK_W_KONNECT", "PK_W_OMNI", "PK_W_PAYMAX", "PK_W_TMB"
+        )
+        requiredWalletsWithLogos.forEach { code ->
+            val wallet = FinancialProviderCatalog.findByCode(code)
+            assertNotNull("Expected wallet $code", wallet)
+            assertNotNull("Expected logo drawable for wallet $code", wallet!!.logoResId)
+        }
         assertTrue(FinancialProviderCatalog.searchBanks("meezan").any { it.code == "PK_MEEZAN" })
-        assertTrue(FinancialProviderCatalog.searchBanks("hbl").any { it.code == "PK_HBL" })
+        assertTrue(FinancialProviderCatalog.searchBanks("al habib").any { it.code == "PK_ALHABIB" })
         assertTrue(FinancialProviderCatalog.searchWallets("jazz").any { it.code == "PK_W_JAZZCASH" })
         assertTrue(FinancialProviderCatalog.searchWallets("easy").any { it.code == "PK_W_EASYPAISA" })
         assertTrue(FinancialProviderCatalog.searchWallets("sada").any { it.code == "PK_W_SADAPAY" })
@@ -480,5 +502,29 @@ class BackupAndAccountsTest {
         assertFalse(FinancialProviderCatalog.isSafeHttpsLogoUrl("https://127.0.0.1/logo.png"))
         assertFalse(FinancialProviderCatalog.isSafeHttpsLogoUrl("https://192.168.1.1/logo.png"))
         assertFalse(FinancialProviderCatalog.isSafeHttpsLogoUrl("https://evil.example.com/tracker.png"))
+    }
+
+    @Test
+    fun genericPlaceholderAccount_hidesOnlyWhenEmptyStarter() {
+        val emptyBankStarter = AccountEntity(
+            name = "Bank Account",
+            type = AccountType.BANK,
+            openingBalance = 0.0,
+            currentBalance = 0.0
+        )
+        val realAblAccount = AccountEntity(
+            name = "ABL",
+            type = AccountType.BANK,
+            providerCode = "PK_ABL",
+            openingBalance = 25_000.0,
+            currentBalance = 25_000.0
+        )
+        val starterWithTx = emptyBankStarter.copy(id = 2L)
+        val starterWithBalance = emptyBankStarter.copy(id = 3L, currentBalance = 500.0)
+
+        assertTrue(com.example.ui.screens.isGenericPlaceholderAccount(emptyBankStarter, txCount = 0))
+        assertFalse(com.example.ui.screens.isGenericPlaceholderAccount(realAblAccount, txCount = 0))
+        assertFalse(com.example.ui.screens.isGenericPlaceholderAccount(starterWithTx, txCount = 1))
+        assertFalse(com.example.ui.screens.isGenericPlaceholderAccount(starterWithBalance, txCount = 0))
     }
 }

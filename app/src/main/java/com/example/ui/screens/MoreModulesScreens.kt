@@ -327,21 +327,38 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var colorHex by remember(editing, creatingParent) { mutableStateOf(editing?.colorHex ?: creatingParent?.colorHex ?: "#5E569E") }
         var budgetTxt by remember(editing) { mutableStateOf(editing?.monthlyBudget?.let { if (it == 0.0) "" else it.toString() } ?: "") }
 
-        AlertDialog(
-            onDismissRequest = { creating = false; editing = null; creatingParent = null },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Text(
-                    when {
-                        editing != null -> "Edit ${if (editing!!.parentId != null) "Subcategory" else "Category"}"
-                        creatingParent != null -> "New Subcategory (${creatingParent!!.name})"
-                        else -> "New Category"
-                    }
-                )
+        FullScreenModalScreen(
+            title = when {
+                editing != null -> "Edit ${if (editing!!.parentId != null) "Subcategory" else "Category"}"
+                creatingParent != null -> "New Subcategory"
+                else -> "New Category"
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            subtitle = creatingParent?.let { "Inside ${it.name}" },
+            onDismiss = { creating = false; editing = null; creatingParent = null },
+            bottomBar = {
+                SkeuoButton("Cancel", { creating = false; editing = null; creatingParent = null }, modifier = Modifier.weight(1f))
+                LiquidGlassButton("Save", onClick = {
+                    if (name.isNotBlank()) {
+                        vm.saveCategory(
+                            CategoryEntity(
+                                id = editing?.id ?: 0L,
+                                name = name.trim(),
+                                parentId = editing?.parentId ?: creatingParent?.id,
+                                type = editing?.type ?: creatingParent?.type ?: selectedType,
+                                iconKey = iconKey,
+                                colorHex = colorHex,
+                                monthlyBudget = budgetTxt.toDoubleOrNull() ?: 0.0,
+                                isArchived = editing?.isArchived ?: false
+                            )
+                        )
+                        creatingParent?.id?.let { if (!expandedIds.contains(it)) expandedIds.add(it) }
+                        creating = false; editing = null; creatingParent = null
+                    }
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SkeuoTextField(name, { name = it }, if (creatingParent != null) "Subcategory Name" else "Category Name")
                     if (creatingParent == null && editing?.parentId == null) {
                         SkeuoTextField(budgetTxt, { budgetTxt = it }, "Monthly Budget (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -374,29 +391,8 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-            },
-            confirmButton = {
-                LiquidGlassButton("Save", onClick = {
-                    if (name.isNotBlank()) {
-                        vm.saveCategory(
-                            CategoryEntity(
-                                id = editing?.id ?: 0L,
-                                name = name.trim(),
-                                parentId = editing?.parentId ?: creatingParent?.id,
-                                type = editing?.type ?: creatingParent?.type ?: selectedType,
-                                iconKey = iconKey,
-                                colorHex = colorHex,
-                                monthlyBudget = budgetTxt.toDoubleOrNull() ?: 0.0,
-                                isArchived = editing?.isArchived ?: false
-                            )
-                        )
-                        creatingParent?.id?.let { if (!expandedIds.contains(it)) expandedIds.add(it) }
-                        creating = false; editing = null; creatingParent = null
-                    }
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { creating = false; editing = null; creatingParent = null }) }
-        )
+            }
+        }
     }
 }
 
@@ -474,29 +470,12 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var periodType by remember { mutableStateOf(BudgetPeriodType.MONTHLY) }
         var selectedCatId by remember { mutableStateOf<Long?>(null) }
 
-        AlertDialog(
-            onDismissRequest = { creating = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Create Budget") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkeuoTextField(name, { name = it }, "Budget Name", placeholder = "e.g., Monthly Groceries")
-                    SkeuoTextField(limitText, { limitText = it }, "Spending Limit ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(BudgetPeriodType.MONTHLY, BudgetPeriodType.YEARLY).forEach { p ->
-                            SkeuoChip(p.lowercase().replaceFirstChar { it.uppercase() }, periodType == p, { periodType = p })
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { SkeuoChip("All Expenses", selectedCatId == null, { selectedCatId = null }) }
-                        items(categories.filter { it.type == CategoryType.EXPENSE && !it.isArchived }, key = { it.id }) { c ->
-                            SkeuoChip(c.name, selectedCatId == c.id, { selectedCatId = c.id })
-                        }
-                    }
-                }
-            },
-            confirmButton = {
+        FullScreenModalScreen(
+            title = "Create Budget",
+            subtitle = "Set monthly or yearly spending limits",
+            onDismiss = { creating = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { creating = false }, modifier = Modifier.weight(1f))
                 LiquidGlassButton("Save", onClick = {
                     val lim = limitText.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
                     val start = if (periodType == BudgetPeriodType.YEARLY) Formatters.startOfCurrentYear() else Formatters.startOfCurrentMonth()
@@ -512,10 +491,29 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         )
                     )
                     creating = false
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { creating = false }) }
-        )
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SkeuoTextField(name, { name = it }, "Budget Name", placeholder = "e.g., Monthly Groceries")
+                    SkeuoTextField(limitText, { limitText = it }, "Spending Limit ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("Period", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(BudgetPeriodType.MONTHLY, BudgetPeriodType.YEARLY).forEach { p ->
+                            SkeuoChip(p.lowercase().replaceFirstChar { it.uppercase() }, periodType == p, { periodType = p })
+                        }
+                    }
+                    Text("Category", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { SkeuoChip("All Expenses", selectedCatId == null, { selectedCatId = null }) }
+                        items(categories.filter { it.type == CategoryType.EXPENSE && !it.isArchived }, key = { it.id }) { c ->
+                            SkeuoChip(c.name, selectedCatId == c.id, { selectedCatId = c.id })
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -623,20 +621,12 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var target by remember { mutableStateOf("") }
         var saved by remember { mutableStateOf("") }
         var desc by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { creating = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("New Savings Goal") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkeuoTextField(name, { name = it }, "Goal Name", placeholder = "Emergency Fund")
-                    SkeuoTextField(target, { target = it }, "Target Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    SkeuoTextField(saved, { saved = it }, "Already Saved (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    SkeuoTextField(desc, { desc = it }, "Description")
-                }
-            },
-            confirmButton = {
+        FullScreenModalScreen(
+            title = "New Savings Goal",
+            subtitle = "Track progress toward your target",
+            onDismiss = { creating = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { creating = false }, modifier = Modifier.weight(1f))
                 LiquidGlassButton("Save", onClick = {
                     val t = target.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
                     val c = saved.replace(",", "").toDoubleOrNull() ?: 0.0
@@ -651,23 +641,39 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         )
                     )
                     creating = false
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { creating = false }) }
-        )
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SkeuoTextField(name, { name = it }, "Goal Name", placeholder = "Emergency Fund")
+                    SkeuoTextField(target, { target = it }, "Target Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(saved, { saved = it }, "Already Saved (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(desc, { desc = it }, "Description")
+                }
+            }
+        }
     }
 
     movingGoal?.let { (goal, isContrib) ->
         var amount by remember { mutableStateOf("") }
         var note by remember { mutableStateOf("") }
         var accId by remember { mutableStateOf<Long?>(null) }
-        AlertDialog(
-            onDismissRequest = { movingGoal = null },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(if (isContrib) "Contribute to ${goal.name}" else "Withdraw from ${goal.name}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FullScreenModalScreen(
+            title = if (isContrib) "Contribute" else "Withdraw",
+            subtitle = goal.name,
+            onDismiss = { movingGoal = null },
+            bottomBar = {
+                SkeuoButton("Cancel", { movingGoal = null }, modifier = Modifier.weight(1f))
+                LiquidGlassButton("Confirm", onClick = {
+                    val amt = amount.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    vm.recordGoalMovement(goal.id, amt, isContrib, accId, note)
+                    movingGoal = null
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SkeuoTextField(amount, { amount = it }, "Amount ($sym)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     Text("Adjust linked account (optional)", style = MaterialTheme.typography.labelSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -678,15 +684,7 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     }
                     SkeuoTextField(note, { note = it }, "Note")
                 }
-            },
-            confirmButton = {
-                LiquidGlassButton("Confirm", onClick = {
-                    val amt = amount.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
-                    vm.recordGoalMovement(goal.id, amt, isContrib, accId, note)
-                    movingGoal = null
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { movingGoal = null }) }
-        )
+            }
+        }
     }
 }

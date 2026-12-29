@@ -21,10 +21,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
 import com.example.ui.viewmodel.MoreRoute
+import com.example.util.Formatters
 import com.example.util.SupportedCurrencies
 
 @Composable
@@ -136,9 +140,11 @@ fun BackupRestoreScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 @Composable
 fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     BackHandler { vm.navigateBackFromMore() }
+    val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
 
     var showPinDialog by remember { mutableStateOf(false) }
+    var showAddressDialog by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -149,20 +155,29 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         item {
             SubScreenHeader(
                 title = "Settings & Security",
-                subtitle = "Default currency: PKR (Rs.)",
+                subtitle = "Currency: ${settings.currencyCode} (${settings.currencySymbol}) • ${settings.decimalPlaces} decimal(s)",
                 onBack = { vm.navigateBackFromMore() }
             )
         }
 
+        // 1. Extended Profile Card (Edit Profile parity: Name, Email, Phone, DOB, Gender, User Type)
         item {
             var showProfileDialog by remember { mutableStateOf(false) }
+            val metaLine = listOfNotNull(
+                settings.profilePhone.takeIf { it.isNotBlank() },
+                settings.profileUserType.takeIf { it.isNotBlank() },
+                settings.profileDob.takeIf { it.isNotBlank() }
+            ).joinToString(" • ")
             MilkyCard(cornerRadius = 22.dp, showGlossSwoosh = true, onClick = { showProfileDialog = true }) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     LiquidOrbIcon(Icons.Rounded.Person, OrbPurpleLight, GlassPurpleCore, OrbPurpleDeep, size = 46.dp, iconSize = 22.dp)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(settings.profileName.ifBlank { "Personal Profile" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
-                        Text(settings.profileEmail.ifBlank { "Tap to edit name & email" }, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        Text(settings.profileEmail.ifBlank { "Tap to edit profile details" }, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        if (metaLine.isNotBlank()) {
+                            Text(metaLine, style = MaterialTheme.typography.labelSmall, color = GlassPurpleCore)
+                        }
                     }
                     Icon(Icons.Rounded.Edit, contentDescription = "Edit profile", tint = GlassPurpleCore)
                 }
@@ -170,34 +185,65 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             if (showProfileDialog) {
                 var pName by remember { mutableStateOf(settings.profileName) }
                 var pEmail by remember { mutableStateOf(settings.profileEmail) }
-                AlertDialog(
-                    onDismissRequest = { showProfileDialog = false },
-                    containerColor = MilkyWhite,
-                    title = { Text("Edit Profile", fontWeight = FontWeight.Bold, color = InkPrimary) },
-                    text = {
+                var pPhone by remember { mutableStateOf(settings.profilePhone) }
+                var pDob by remember { mutableStateOf(settings.profileDob) }
+                var pGender by remember { mutableStateOf(settings.profileGender) }
+                var pUserType by remember { mutableStateOf(settings.profileUserType) }
+                val userTypes = listOf("Salaried", "Business", "Freelancer", "Student", "Homemaker", "Other")
+                FullScreenModalScreen(
+                    title = "Edit Profile",
+                    subtitle = "Personal details stored locally on this device",
+                    onDismiss = { showProfileDialog = false },
+                    bottomBar = {
+                        SkeuoButton("Cancel", { showProfileDialog = false }, modifier = Modifier.weight(1f))
+                        LiquidGlassButton("Save", onClick = {
+                            vm.setProfileDetails(pName, pEmail, pPhone, pDob, pGender, pUserType)
+                            showProfileDialog = false
+                        }, modifier = Modifier.weight(1f))
+                    }
+                ) {
+                    MilkyCard(cornerRadius = 22.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SkeuoTextField(pName, { pName = it }, "Full Name")
-                            SkeuoTextField(pEmail, { pEmail = it }, "Email Address")
+                            SkeuoTextField(pEmail, { pEmail = it }, "Email Address", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                            SkeuoTextField(pPhone, { pPhone = it }, "Phone Number", placeholder = "+92 300 1234567", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                            SkeuoTextField(pDob, { pDob = it }, "Date of Birth", placeholder = "e.g., 14 Aug 1995")
+                            Text("Gender", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Male", "Female", "Other").forEach { g ->
+                                    SkeuoChip(g, pGender == g, { pGender = g })
+                                }
+                            }
+                            Text("User Type", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(userTypes) { t ->
+                                    SkeuoChip(t, pUserType == t, { pUserType = t })
+                                }
+                            }
                         }
-                    },
-                    confirmButton = {
-                        LiquidGlassButton("Save", onClick = {
-                            vm.setProfile(pName, pEmail)
-                            showProfileDialog = false
-                        })
-                    },
-                    dismissButton = { SkeuoButton("Cancel", { showProfileDialog = false }) }
-                )
+                    }
+                }
             }
         }
 
+        // 2. Google Account & Drive Backup (unchanged)
         item {
             GoogleBackupSettingsSection(vm = vm)
         }
 
+        // 3. Currency, Financial Year, Country, Decimal Places (0..3 with live format preview), Number & Date Format
         item {
             val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
             val countries = listOf("PK" to "Pakistan", "US" to "United States", "GB" to "United Kingdom", "AE" to "UAE", "SA" to "Saudi Arabia", "IN" to "India", "CA" to "Canada", "AU" to "Australia")
+            val previewFormat = remember(settings.currencySymbol, settings.numberFormat, settings.decimalPlaces) {
+                Formatters.formatAmountWithPrecision(
+                    value = 125000.5,
+                    symbol = settings.currencySymbol,
+                    numberFormat = settings.numberFormat,
+                    decimalPlaces = settings.decimalPlaces,
+                    stripZeroDecimals = false
+                )
+            }
             MilkyCard(cornerRadius = 22.dp) {
                 Text("Currency", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -228,11 +274,19 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Decimal Places", style = MaterialTheme.typography.titleMedium)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Decimal Places", style = MaterialTheme.typography.titleMedium)
+                    SkeuoBadge("Preview: $previewFormat", GlassPurpleDeep, GlassPurpleSoft)
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0, 1, 2).forEach { dpCount ->
-                        SkeuoChip("$dpCount", settings.decimalPlaces == dpCount, { vm.setDecimalPlaces(dpCount) })
+                    listOf(0, 1, 2, 3).forEach { dpCount ->
+                        SkeuoChip(
+                            "$dpCount",
+                            settings.decimalPlaces == dpCount,
+                            { vm.setDecimalPlaces(dpCount) },
+                            modifier = Modifier.testTag("decimal_places_chip_$dpCount")
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -253,6 +307,147 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        // 4. Notifications, Location Services, Saved Address & Balance Privacy
+        item {
+            val savedAddress = listOf(settings.addressStreet, settings.addressArea, settings.addressCity)
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+            MilkyCard(cornerRadius = 22.dp) {
+                Text("Notifications, Privacy & Location", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingsSwitchRow(
+                    title = "App Notifications",
+                    subtitle = "Show bill, budget, and account alerts",
+                    checked = settings.notificationsEnabled,
+                    onCheckedChange = {
+                        vm.setNotificationPreferences(it, settings.budgetAlertsEnabled, settings.reminderAutoPostEnabled)
+                    },
+                    testTag = "switch_notifications"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                SettingsSwitchRow(
+                    title = "Budget Overspend Alerts",
+                    subtitle = "Flag categories exceeding spending limits",
+                    checked = settings.budgetAlertsEnabled,
+                    onCheckedChange = {
+                        vm.setNotificationPreferences(settings.notificationsEnabled, it, settings.reminderAutoPostEnabled)
+                    },
+                    testTag = "switch_budget_alerts"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                SettingsSwitchRow(
+                    title = "Reminder Auto-Posting",
+                    subtitle = "Allow due reminders to flag for automatic posting",
+                    checked = settings.reminderAutoPostEnabled,
+                    onCheckedChange = {
+                        vm.setNotificationPreferences(settings.notificationsEnabled, settings.budgetAlertsEnabled, it)
+                    },
+                    testTag = "switch_reminder_autopost"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                SettingsSwitchRow(
+                    title = "Hide Balances on Dashboard",
+                    subtitle = "Mask financial amounts with dots for privacy",
+                    checked = settings.hideBalances,
+                    onCheckedChange = { vm.toggleHideBalances() },
+                    testTag = "switch_hide_balances"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                SettingsSwitchRow(
+                    title = "Location Tagging Preference",
+                    subtitle = "Opt-in place labels when adding transactions (local only)",
+                    checked = settings.locationTaggingEnabled,
+                    onCheckedChange = { vm.setLocationTaggingEnabled(it) },
+                    testTag = "switch_location_services"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("My Address / Location", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            savedAddress.ifBlank { "Add your home city, area & address (stored locally)" },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    SkeuoButton(
+                        text = if (savedAddress.isBlank()) "Add" else "Edit",
+                        onClick = { showAddressDialog = true },
+                        height = 40.dp,
+                        modifier = Modifier.testTag("settings_edit_address_button")
+                    )
+                }
+            }
+        }
+
+        // 5. Manage Dashboard (show/hide Dashboard modules)
+        item {
+            MilkyCard(cornerRadius = 22.dp) {
+                Text("Manage Dashboard", style = MaterialTheme.typography.titleMedium)
+                Text("Choose which sections appear on your Home Dashboard", style = MaterialTheme.typography.bodySmall)
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingsSwitchRow(
+                    title = "Accounts Overview Card",
+                    subtitle = "Show 'What You Have' balance grid",
+                    checked = settings.dashShowAccounts,
+                    onCheckedChange = {
+                        vm.setDashboardSections(settings.dashShowOverview, it, settings.dashShowExpenseBreakdown, settings.dashShowIncomeBreakdown, settings.dashShowBudgets, settings.dashShowRecentTransactions)
+                    },
+                    testTag = "switch_dash_accounts"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Spending Overview (Pie Chart)",
+                    subtitle = "Show period spending breakdown chart",
+                    checked = settings.dashShowOverview,
+                    onCheckedChange = {
+                        vm.setDashboardSections(it, settings.dashShowAccounts, settings.dashShowExpenseBreakdown, settings.dashShowIncomeBreakdown, settings.dashShowBudgets, settings.dashShowRecentTransactions)
+                    },
+                    testTag = "switch_dash_overview"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Recent Transactions",
+                    subtitle = "Show latest 5 transactions card",
+                    checked = settings.dashShowRecentTransactions,
+                    onCheckedChange = {
+                        vm.setDashboardSections(settings.dashShowOverview, settings.dashShowAccounts, settings.dashShowExpenseBreakdown, settings.dashShowIncomeBreakdown, settings.dashShowBudgets, it)
+                    },
+                    testTag = "switch_dash_recent"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Your Budget",
+                    subtitle = "Show active budgets summary card",
+                    checked = settings.dashShowBudgets,
+                    onCheckedChange = {
+                        vm.setDashboardSections(settings.dashShowOverview, settings.dashShowAccounts, settings.dashShowExpenseBreakdown, settings.dashShowIncomeBreakdown, it, settings.dashShowRecentTransactions)
+                    },
+                    testTag = "switch_dash_budgets"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Account & Net Worth Summary",
+                    subtitle = "Show Cash/Bank/Wallet & distribution bar",
+                    checked = settings.dashShowExpenseBreakdown,
+                    onCheckedChange = {
+                        vm.setDashboardSections(settings.dashShowOverview, settings.dashShowAccounts, it, settings.dashShowIncomeBreakdown, settings.dashShowBudgets, settings.dashShowRecentTransactions)
+                    },
+                    testTag = "switch_dash_networth"
+                )
+                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Income vs Expenses & Trends",
+                    subtitle = "Show 6-month bar & net worth trend charts",
+                    checked = settings.dashShowIncomeBreakdown,
+                    onCheckedChange = {
+                        vm.setDashboardSections(settings.dashShowOverview, settings.dashShowAccounts, settings.dashShowExpenseBreakdown, it, settings.dashShowBudgets, settings.dashShowRecentTransactions)
+                    },
+                    testTag = "switch_dash_trends"
+                )
+            }
+        }
+
+        // 6. Security & Theme
         item {
             MilkyCard(cornerRadius = 22.dp) {
                 Text("Security & Theme", style = MaterialTheme.typography.titleMedium)
@@ -286,17 +481,43 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        // 7. Export, Share & Data Management
         item {
             MilkyCard(cornerRadius = 22.dp) {
-                Text("Quick Links & Data Management", style = MaterialTheme.typography.titleMedium)
+                Text("Export, Share & Data Management", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SkeuoButton("Categories", { vm.navigateMore(MoreRoute.CATEGORIES) }, modifier = Modifier.weight(1f))
-                    SkeuoButton("Backup", { vm.navigateMore(MoreRoute.BACKUP) }, modifier = Modifier.weight(1f))
+                    SkeuoButton("Export / Backup", { vm.navigateMore(MoreRoute.BACKUP) }, modifier = Modifier.weight(1f))
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                SkeuoButton(
+                    text = "Replay Welcome Tour & Sign-In",
+                    icon = Icons.Rounded.Slideshow,
+                    tint = GlassPurpleDeep,
+                    onClick = { vm.setOnboardingCompleted(false) },
+                    modifier = Modifier.fillMaxWidth().testTag("settings_replay_welcome_button")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SkeuoButton(
+                    text = "Share My Finance Manager",
+                    icon = Icons.Rounded.Share,
+                    tint = IncomeGreen,
+                    onClick = {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "I track my accounts, budgets, debts, and reports offline using My Finance Manager."
+                            )
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Share App"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 SkeuoButton(
-                    text = "Reset / Clear All Local Data",
+                    text = "Wipe All Local Data",
                     icon = Icons.Rounded.DeleteForever,
                     tint = ExpenseRed,
                     onClick = { confirmClear = true },
@@ -306,16 +527,58 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    if (showAddressDialog) {
+        var city by remember { mutableStateOf(settings.addressCity) }
+        var area by remember { mutableStateOf(settings.addressArea) }
+        var street by remember { mutableStateOf(settings.addressStreet) }
+        FullScreenModalScreen(
+            title = "My Address / Location",
+            subtitle = "Saved locally on your device",
+            onDismiss = { showAddressDialog = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { showAddressDialog = false }, modifier = Modifier.weight(1f))
+                LiquidGlassButton("Save", onClick = {
+                    vm.setAddress(city, area, street)
+                    showAddressDialog = false
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(city, { city = it }, "City", placeholder = "e.g., Karachi / Lahore")
+                    SkeuoTextField(area, { area = it }, "Area / Sector", placeholder = "e.g., DHA Phase 6")
+                    SkeuoTextField(street, { street = it }, "Street Address", placeholder = "House #, Block / Street")
+                }
+            }
+        }
+    }
+
     if (showPinDialog) {
         var newPin by remember { mutableStateOf("") }
         var pinError by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showPinDialog = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Configure App PIN") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FullScreenModalScreen(
+            title = "Configure App PIN",
+            subtitle = "Salted PBKDF2 hash stored locally",
+            onDismiss = { showPinDialog = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { showPinDialog = false }, modifier = Modifier.weight(1f))
+                LiquidGlassButton("Save PIN", onClick = {
+                    if (newPin.isNotEmpty() && newPin.length < 4) {
+                        pinError = "PIN must be 4 to 6 digits (or leave blank to disable)."
+                        return@LiquidGlassButton
+                    }
+                    vm.setPin(newPin)
+                    showPinDialog = false
+                }, modifier = Modifier.weight(1f))
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Protect your financial records on this device with a 4–6 digit PIN lock. Leave blank and tap Save PIN to disable.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
                     SkeuoTextField(
                         value = newPin,
                         onValueChange = { if (it.length <= 6 && it.all { ch -> ch.isDigit() }) { newPin = it; pinError = "" } },
@@ -327,37 +590,51 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         Text(pinError, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            },
-            confirmButton = {
-                LiquidGlassButton("Save PIN", onClick = {
-                    if (newPin.isNotEmpty() && newPin.length < 4) {
-                        pinError = "PIN must be 4 to 6 digits (or leave blank to disable)."
-                        return@LiquidGlassButton
-                    }
-                    vm.setPin(newPin)
-                    showPinDialog = false
-                })
-            },
-            dismissButton = { SkeuoButton("Cancel", { showPinDialog = false }) }
-        )
+            }
+        }
     }
 
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Clear All Local Data?") },
-            text = { Text("This deletes all accounts, transactions, imports, budgets, goals, and debts stored on this device. Export a backup first.") },
-            confirmButton = {
-                LiquidGlassButton(
-                    text = "Erase Everything",
-                    accentStart = ExpenseRed,
-                    accentEnd = ExpenseRed,
-                    onClick = { vm.clearAllData(); confirmClear = false }
-                )
-            },
-            dismissButton = { SkeuoButton("Cancel", { confirmClear = false }) }
+        FullScreenInfoDialog(
+            title = "Clear All Local Data?",
+            icon = Icons.Rounded.DeleteForever,
+            accentColor = ExpenseRed,
+            primaryAccent = ExpenseRed,
+            onDismiss = { confirmClear = false },
+            primaryLabel = "Erase Everything",
+            onPrimary = { vm.clearAllData(); confirmClear = false },
+            secondaryLabel = "Cancel"
+        ) {
+            Text(
+                "This deletes all accounts, transactions, imports, budgets, goals, and debts stored on this device. Export a backup first.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = InkPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
         )
     }
 }

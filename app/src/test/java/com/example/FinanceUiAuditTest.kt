@@ -27,9 +27,23 @@ class FinanceUiAuditTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
+    private fun dismissWelcomeIfPresent() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("welcome_skip_button").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("fab_add_transaction").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeRule.onAllNodesWithTag("welcome_skip_button").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("welcome_skip_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag("fab_add_transaction").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun mainTabsAndReportsExportsRenderCleanly() {
-        composeRule.waitForIdle()
+        dismissWelcomeIfPresent()
 
         // Home tab & centered Add Transaction button render
         composeRule.onNodeWithText("Home").assertIsDisplayed()
@@ -58,7 +72,7 @@ class FinanceUiAuditTest {
 
     @Test
     fun drawerNavigationClosesCleanlyAndSupportsPinning() {
-        composeRule.waitForIdle()
+        dismissWelcomeIfPresent()
 
         // Open side drawer
         composeRule.onNodeWithTag("header_drawer_button").performClick()
@@ -113,7 +127,7 @@ class FinanceUiAuditTest {
 
     @Test
     fun centerAddOpensHorizontalCategoryAndAccountGrids() {
-        composeRule.waitForIdle()
+        dismissWelcomeIfPresent()
 
         composeRule.onNodeWithTag("fab_add_transaction").performClick()
         composeRule.waitForIdle()
@@ -126,7 +140,7 @@ class FinanceUiAuditTest {
 
     @Test
     fun dashboardPeriodWaterDropSelectsAllFourPeriods() {
-        composeRule.waitForIdle()
+        dismissWelcomeIfPresent()
 
         composeRule.onNode(hasScrollToNodeAction())
             .performScrollToNode(hasTestTag("dashboard_period_selector"))
@@ -152,5 +166,27 @@ class FinanceUiAuditTest {
         composeRule.onNode(yearTab).performClick()
         composeRule.waitForIdle()
         composeRule.onNode(yearTab).assertIsSelected()
+    }
+
+    @Test
+    fun welcomeWalkthroughShowsSlidesGoogleSignInAndOfflineOption() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("welcome_pager").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("fab_add_transaction").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeRule.onAllNodesWithTag("welcome_pager").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText("Track Every Rupee Effortlessly").assertIsDisplayed()
+            repeat(4) {
+                composeRule.onNodeWithTag("welcome_next_button").performClick()
+                composeRule.waitForIdle()
+            }
+            composeRule.onNodeWithTag("welcome_google_sign_in_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("welcome_continue_offline").assertIsDisplayed()
+            composeRule.onNodeWithTag("welcome_continue_offline").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag("fab_add_transaction").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("fab_add_transaction").assertIsDisplayed()
+        }
     }
 }

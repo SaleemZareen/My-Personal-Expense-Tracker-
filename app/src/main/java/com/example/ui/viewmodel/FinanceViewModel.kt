@@ -88,12 +88,21 @@ data class BudgetStatus(
     val isOverspent: Boolean
 )
 
+enum class TransactionSortMode(val label: String) {
+    NEWEST("Newest First"),
+    OLDEST("Oldest First"),
+    AMOUNT_DESC("Highest Amount"),
+    AMOUNT_ASC("Lowest Amount"),
+    CATEGORY_AZ("Category A–Z")
+}
+
 data class TransactionFilterState(
     val query: String = "",
     val typeFilter: String? = null,
     val accountFilterId: Long? = null,
     val categoryFilterId: Long? = null,
-    val sortByAmountDesc: Boolean = false
+    val sortByAmountDesc: Boolean = false,
+    val sortMode: TransactionSortMode = TransactionSortMode.NEWEST
 )
 
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
@@ -171,9 +180,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessage: SharedFlow<String> = _snackbarMessage.asSharedFlow()
 
-    // PIN Lock state
+    // PIN Lock & startup state
     private val _isUnlocked = MutableStateFlow(true)
     val isUnlocked: StateFlow<Boolean> = _isUnlocked.asStateFlow()
+
+    private val _settingsLoaded = MutableStateFlow(false)
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded.asStateFlow()
 
     // Migration state
     private val _importPreview = MutableStateFlow<ImportPreviewResult?>(null)
@@ -204,10 +216,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            repo.ensureStarterCategoriesSynced()
-            repo.ensureStarterAccountsIfEmpty()
             val s = preferences.settings.first()
             if (s.pinHash.isNotBlank()) _isUnlocked.value = false
+            _settingsLoaded.value = true
+            // Defer SQLite open and starter seeding past the initial WindowManager SurfaceSyncGroup frame
+            kotlinx.coroutines.delay(150L)
+            if (!s.hasSeededDefaults) {
+                repo.ensureStarterCategoriesSynced()
+            }
+            repo.ensureStarterAccountsIfEmpty()
         }
     }
 
@@ -353,8 +370,26 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             }
             true
         }.let { list ->
-            if (filter.sortByAmountDesc) list.sortedByDescending { it.amount }
-            else list.sortedWith(compareByDescending<TransactionEntity> { it.dateMillis }.thenByDescending { it.id })
+            val effectiveMode = if (filter.sortByAmountDesc && filter.sortMode == TransactionSortMode.NEWEST) {
+                TransactionSortMode.AMOUNT_DESC
+            } else {
+                filter.sortMode
+            }
+            when (effectiveMode) {
+                TransactionSortMode.NEWEST ->
+                    list.sortedWith(compareByDescending<TransactionEntity> { it.dateMillis }.thenByDescending { it.id })
+                TransactionSortMode.OLDEST ->
+                    list.sortedWith(compareBy<TransactionEntity> { it.dateMillis }.thenBy { it.id })
+                TransactionSortMode.AMOUNT_DESC ->
+                    list.sortedWith(compareByDescending<TransactionEntity> { it.amount }.thenByDescending { it.dateMillis })
+                TransactionSortMode.AMOUNT_ASC ->
+                    list.sortedWith(compareBy<TransactionEntity> { it.amount }.thenByDescending { it.dateMillis })
+                TransactionSortMode.CATEGORY_AZ ->
+                    list.sortedWith(
+                        compareBy<TransactionEntity> { it.categoryId?.let { id -> catMap[id]?.name?.lowercase() } ?: "zzz" }
+                            .thenByDescending { it.dateMillis }
+                    )
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -973,6 +1008,38 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun setProfile(name: String, email: String) {
         viewModelScope.launch { preferences.setProfile(name, email); notify("Profile updated") }
     }
+    fun setProfileDetails(name: String, email: String, phone: String, dob: String, gender: String, userType: String) {
+        viewModelScope.launch {
+            preferences.setProfileDetails(name, email, phone, dob, gender, userType)
+            notify("Profile saved")
+        }
+    }
+    fun setLocationTaggingEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setLocationTaggingEnabled(enabled) }
+    }
+    fun setAddress(city: String, area: String, street: String) {
+        viewModelScope.launch {
+            preferences.setAddress(city, area, street)
+            notify("Saved address updated")
+        }
+    }
+    fun setNotificationPreferences(notificationsEnabled: Boolean, budgetAlertsEnabled: Boolean, reminderAutoPostEnabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setNotificationPreferences(notificationsEnabled, budgetAlertsEnabled, reminderAutoPostEnabled)
+        }
+    }
+    fun setDashboardSections(
+        overview: Boolean,
+        accounts: Boolean,
+        expenseBreakdown: Boolean,
+        incomeBreakdown: Boolean,
+        budgets: Boolean,
+        recentTransactions: Boolean
+    ) {
+        viewModelScope.launch {
+            preferences.setDashboardSections(overview, accounts, expenseBreakdown, incomeBreakdown, budgets, recentTransactions)
+        }
+    }
     fun setFinancialYearStartMonth(month: Int) {
         viewModelScope.launch { preferences.setFinancialYearStartMonth(month); notify("Financial year updated") }
     }
@@ -982,9 +1049,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun setDecimalPlaces(places: Int) {
         viewModelScope.launch { preferences.setDecimalPlaces(places); notify("Decimal places set to $places") }
     }
-    fun setTravelMode(enabled: Boolean, currencyCode: String, currencySymbol: String, exchangeRate: Double, location: String) {
+    fun setTravelMode(
+        enabled: Boolean,
+        currencyCode: String,
+        currencySymbol: String,
+        exchangeRate: Double,
+        location: String,
+        startDateMillis: Long = 0L,
+        endDateMillis: Long = 0L
+    ) {
         viewModelScope.launch {
-            preferences.setTravelMode(enabled, currencyCode, currencySymbol, exchangeRate, location)
+            preferences.setTravelMode(enabled, currencyCode, currencySymbol, exchangeRate, location, startDateMillis, endDateMillis)
             notify(if (enabled) "Travel Mode ON ($currencyCode)" else "Travel Mode OFF")
         }
     }
@@ -993,6 +1068,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     }
     fun toggleDrawerPinned() {
         viewModelScope.launch { preferences.setDrawerPinned(!settings.value.drawerPinned) }
+    }
+    fun setOnboardingCompleted(completed: Boolean) {
+        viewModelScope.launch { preferences.setOnboardingCompleted(completed) }
     }
 
     // ---- Google Account & Encrypted Drive Backup ----

@@ -2,13 +2,15 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -16,18 +18,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import com.example.data.catalog.FinancialProviderCatalog
 import com.example.data.local.*
 import com.example.ui.components.*
@@ -35,13 +34,32 @@ import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
 import com.example.util.Formatters
 
+private val genericStarterAccountNames = setOf(
+    "cash", "savings", "bank account", "mobile wallet", "credit card"
+)
+
+/**
+ * Identifies an untouched starter placeholder row so it can automatically hide
+ * once the user adds a real account of the same [AccountType] (e.g. adding ABL hides "Bank Account").
+ */
+fun isGenericPlaceholderAccount(account: AccountEntity, txCount: Int): Boolean {
+    return txCount == 0 &&
+        !account.isArchived &&
+        account.providerCode.isBlank() &&
+        account.logoUrl.isBlank() &&
+        account.personPhone.isBlank() &&
+        account.openingBalance == 0.0 &&
+        account.currentBalance == 0.0 &&
+        account.name.trim().lowercase() in genericStarterAccountNames
+}
+
 @Composable
 fun AccountsScreen(
     vm: FinanceViewModel,
     onOpenTransactionDetail: (TransactionEntity) -> Unit,
     onOpenDrawer: () -> Unit = {},
     showMenuButton: Boolean = true,
-    contentStartPadding: androidx.compose.ui.unit.Dp = 16.dp,
+    contentStartPadding: Dp = 16.dp,
     modifier: Modifier = Modifier
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -50,25 +68,88 @@ fun AccountsScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
 
-    var showEditor by remember { mutableStateOf<AccountEntity?>(null) }
-    var isCreating by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var createType by remember { mutableStateOf<String?>(null) }
     var reconcilingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var statementAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showArchived by remember { mutableStateOf(false) }
 
-    val displayed = remember(accounts, showArchived) {
-        if (showArchived) accounts else accounts.filter { !it.isArchived }
+    val txCountByAccount = remember(transactions) {
+        val map = mutableMapOf<Long, Int>()
+        transactions.forEach { tx ->
+            map[tx.accountId] = (map[tx.accountId] ?: 0) + 1
+            tx.toAccountId?.let { toId -> map[toId] = (map[toId] ?: 0) + 1 }
+        }
+        map
     }
-    val totalPositive = accounts.filter { !it.isArchived && it.currentBalance > 0 }.sumOf { it.currentBalance }
-    val totalNegative = accounts.filter { !it.isArchived && it.currentBalance < 0 }.sumOf { it.currentBalance }
+
+    val inflowByAccount = remember(transactions) {
+        val map = mutableMapOf<Long, Double>()
+        transactions.forEach { tx ->
+            when (tx.type) {
+                TransactionType.INCOME, TransactionType.REFUND ->
+                    map[tx.accountId] = (map[tx.accountId] ?: 0.0) + tx.amount
+                TransactionType.TRANSFER ->
+                    tx.toAccountId?.let { toId -> map[toId] = (map[toId] ?: 0.0) + tx.amount }
+            }
+        }
+        map
+    }
+
+    val outflowByAccount = remember(transactions) {
+        val map = mutableMapOf<Long, Double>()
+        transactions.forEach { tx ->
+            when (tx.type) {
+                TransactionType.EXPENSE, TransactionType.TRANSFER ->
+                    map[tx.accountId] = (map[tx.accountId] ?: 0.0) + tx.amount
+            }
+        }
+        map
+    }
+
+    val totalInflow = remember(transactions) {
+        transactions.filter { it.type == TransactionType.INCOME || it.type == TransactionType.REFUND }.sumOf { it.amount }
+    }
+    val totalOutflow = remember(transactions) {
+        transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+    }
+
+    // Active accounts minus any generic empty starter placeholder when a real account exists for that type
+    val activeNonPlaceholder = remember(accounts, txCountByAccount, showArchived) {
+        val pool = if (showArchived) accounts else accounts.filter { !it.isArchived }
+        val realTypes = pool
+            .filter { !isGenericPlaceholderAccount(it, txCountByAccount[it.id] ?: 0) }
+            .map { it.type }
+            .toSet()
+        pool.filter { acc ->
+            val isPlaceholder = isGenericPlaceholderAccount(acc, txCountByAccount[acc.id] ?: 0)
+            !isPlaceholder || acc.type !in realTypes
+        }
+    }
+
+    val totalPositive = activeNonPlaceholder.filter { !it.isArchived && it.currentBalance > 0 }.sumOf { it.currentBalance }
+    val totalNegative = activeNonPlaceholder.filter { !it.isArchived && it.currentBalance < 0 }.sumOf { it.currentBalance }
     val catMap = remember(categories) { categories.associateBy { it.id } }
+
+    // Canonical display order of account sections
+    val sectionTypes = remember {
+        listOf(
+            AccountType.CASH,
+            AccountType.BANK,
+            AccountType.MOBILE_WALLET,
+            AccountType.INTERNATIONAL_BANK,
+            AccountType.SAVINGS,
+            AccountType.CREDIT_CARD,
+            AccountType.PERSONAL_LENDING
+        )
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
         contentPadding = PaddingValues(start = contentStartPadding, end = 12.dp, top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(
@@ -88,7 +169,11 @@ fun AccountsScreen(
                     }
                     Column {
                         Text("All Accounts", style = MaterialTheme.typography.headlineSmall)
-                        Text("${accounts.count { !it.isArchived }} active account(s)", style = MaterialTheme.typography.bodySmall)
+                        val realCount = accounts.count { !it.isArchived && !isGenericPlaceholderAccount(it, txCountByAccount[it.id] ?: 0) }
+                        Text(
+                            if (realCount > 0) "$realCount account(s) added" else "Add accounts under any type below",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -102,7 +187,7 @@ fun AccountsScreen(
                     LiquidGlassButton(
                         text = "New",
                         icon = Icons.Rounded.Add,
-                        onClick = { isCreating = true },
+                        onClick = { createType = AccountType.BANK },
                         height = 42.dp,
                         modifier = Modifier.testTag("add_account_button")
                     )
@@ -110,6 +195,7 @@ fun AccountsScreen(
             }
         }
 
+        // Top Summary Hero Card matching decompiled fragment_all_accounts.xml (What You Have, Inflow, Outflow)
         item {
             MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true, contentPadding = PaddingValues(18.dp)) {
                 Text("What You Have", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
@@ -122,23 +208,36 @@ fun AccountsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text("TOTAL ASSETS", style = MaterialTheme.typography.labelSmall)
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("INFLOW :", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        Spacer(modifier = Modifier.height(2.dp))
                         AmountText(
-                            Formatters.formatAmount(totalPositive, settings.currencySymbol, settings.numberFormat, false, hidden = settings.hideBalances),
+                            Formatters.formatAmount(totalInflow, settings.currencySymbol, settings.numberFormat, false, hidden = settings.hideBalances),
                             color = IncomeGreen,
-                            fontSize = 18.sp
+                            fontSize = 15.sp
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("CREDIT / LIABILITIES", style = MaterialTheme.typography.labelSmall)
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("OUTFLOW :", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        Spacer(modifier = Modifier.height(2.dp))
                         AmountText(
-                            Formatters.formatAmount(totalNegative, settings.currencySymbol, settings.numberFormat, false, hidden = settings.hideBalances),
-                            color = if (totalNegative < 0) ExpenseRed else InkMuted,
-                            fontSize = 18.sp
+                            Formatters.formatAmount(totalOutflow, settings.currencySymbol, settings.numberFormat, false, hidden = settings.hideBalances),
+                            color = ExpenseRed,
+                            fontSize = 15.sp
                         )
                     }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        "Assets: ${Formatters.formatAmount(totalPositive, settings.currencySymbol, settings.numberFormat, false, hidden = settings.hideBalances)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IncomeGreen
+                    )
+                    Text(
+                        "Liabilities: ${Formatters.formatAmount(totalNegative, settings.currencySymbol, settings.numberFormat, false, hidden = settings.hideBalances)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (totalNegative < 0) ExpenseRed else InkMuted
+                    )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,88 +247,223 @@ fun AccountsScreen(
             }
         }
 
-        if (displayed.isEmpty()) {
-            item {
-                SkeuoEmptyState(
-                    icon = Icons.Rounded.AccountBalance,
-                    title = "No accounts added yet",
-                    message = "Add your Cash, Bank, Easypaisa/JazzCash Wallet, Savings, or Credit Card accounts.",
-                    actionLabel = "Add First Account",
-                    onAction = { isCreating = true }
-                )
-            }
-        } else {
-            items(displayed, key = { it.id }) { acc ->
-                val txCount = transactions.count { it.accountId == acc.id || it.toAccountId == acc.id }
-                MilkyCard(
-                    cornerRadius = 22.dp,
-                    onClick = { statementAccount = acc }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+        // Grouped Sections: Each type shows its real added accounts (hiding generic placeholder once added) + Add button!
+        sectionTypes.forEach { sectionType ->
+            val typeAccounts = activeNonPlaceholder.filter { it.type == sectionType }
+            val realAccountsInType = typeAccounts.filter { !isGenericPlaceholderAccount(it, txCountByAccount[it.id] ?: 0) }
+            val sectionLabel = AccountType.label(sectionType)
+
+            if (realAccountsInType.isEmpty()) {
+                // No real account added yet for this type -> show sleek parent card with direct Add button
+                item(key = "placeholder_$sectionType") {
+                    MilkyCard(
+                        cornerRadius = 22.dp,
+                        onClick = { createType = sectionType },
+                        modifier = Modifier.testTag("placeholder_card_${sectionType.lowercase()}")
                     ) {
-                        AccountProviderBadge(
-                            accountType = acc.type,
-                            name = acc.name,
-                            providerCode = acc.providerCode,
-                            logoUrl = acc.logoUrl,
-                            size = 46.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(acc.name, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-                                if (acc.isArchived) SkeuoBadge("Archived", InkMuted, SoftWell)
-                                if (acc.isDemoData) SkeuoBadge("DEMO", WarningAmber, WarningAmberSoft)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                AccountProviderBadge(
+                                    accountType = sectionType,
+                                    name = sectionLabel,
+                                    size = 44.dp
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        sectionLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkPrimary
+                                    )
+                                    Text(
+                                        "No ${sectionLabel.lowercase()} added yet",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkMuted
+                                    )
+                                }
                             }
-                            val subExtra = when {
-                                acc.type == AccountType.PERSONAL_LENDING && acc.currentBalance >= 0 -> "Receivable"
-                                acc.type == AccountType.PERSONAL_LENDING && acc.currentBalance < 0 -> "Payable"
-                                acc.personPhone.isNotBlank() -> acc.personPhone
-                                else -> "$txCount tx"
-                            }
-                            Text(
-                                "${AccountType.label(acc.type)} • $subExtra • ${acc.currency}",
-                                style = MaterialTheme.typography.bodySmall
+                            SkeuoButton(
+                                text = "Add",
+                                icon = Icons.Rounded.Add,
+                                tint = GlassPurpleDeep,
+                                height = 40.dp,
+                                onClick = { createType = sectionType },
+                                modifier = Modifier.testTag("add_account_${sectionType.lowercase()}")
                             )
                         }
-                        AmountText(
-                            Formatters.formatAmount(acc.currentBalance, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
-                            color = if (acc.currentBalance < 0) ExpenseRed else InkPrimary,
-                            fontSize = 15.sp
-                        )
                     }
-                    if (acc.sourceClosingBalance != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val diff = acc.currentBalance - acc.sourceClosingBalance
+                }
+            } else {
+                // Real account(s) exist -> HIDE parent placeholder card, show header with + Add and the real account cards!
+                item(key = "header_$sectionType") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "Hysab Kytab Source Closing: ${Formatters.formatAmount(acc.sourceClosingBalance, settings.currencySymbol, settings.numberFormat)} (Diff: ${String.format("%.2f", diff)})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (kotlin.math.abs(diff) < 0.5) IncomeGreen else WarningAmber
+                            "$sectionLabel (${realAccountsInType.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = InkSecondary
                         )
+                        TextButton(
+                            onClick = { createType = sectionType },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                                .testTag("add_account_${sectionType.lowercase()}")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = GlassPurpleCore, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Account", color = GlassPurpleCore, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SkeuoButton(
-                            text = "Statement",
-                            icon = Icons.Rounded.ReceiptLong,
-                            height = 40.dp,
-                            onClick = { statementAccount = acc },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SkeuoButton(
-                            text = "Reconcile",
-                            icon = Icons.Rounded.Balance,
-                            height = 40.dp,
-                            onClick = { reconcilingAccount = acc },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SkeuoIconButton(
-                            icon = Icons.Rounded.Edit,
-                            contentDescription = "Edit account",
-                            onClick = { showEditor = acc }
-                        )
+                }
+
+                items(realAccountsInType, key = { "acc_${it.id}" }) { acc ->
+                    val txCount = txCountByAccount[acc.id] ?: 0
+                    val inflow = inflowByAccount[acc.id] ?: 0.0
+                    val outflow = outflowByAccount[acc.id] ?: 0.0
+                    MilkyCard(
+                        cornerRadius = 22.dp,
+                        onClick = { statementAccount = acc },
+                        modifier = Modifier.testTag("account_card_${acc.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AccountProviderBadge(
+                                accountType = acc.type,
+                                name = acc.name,
+                                providerCode = acc.providerCode,
+                                logoUrl = acc.logoUrl,
+                                size = 46.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(acc.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                    if (acc.isArchived) SkeuoBadge("Archived", InkMuted, SoftWell)
+                                    if (acc.isDemoData) SkeuoBadge("DEMO", WarningAmber, WarningAmberSoft)
+                                }
+                                val subExtra = when {
+                                    acc.type == AccountType.PERSONAL_LENDING && acc.currentBalance >= 0 -> "Receivable"
+                                    acc.type == AccountType.PERSONAL_LENDING && acc.currentBalance < 0 -> "Payable"
+                                    acc.personPhone.isNotBlank() -> acc.personPhone
+                                    else -> "$txCount transaction(s)"
+                                }
+                                Text(
+                                    "$subExtra • ${acc.currency}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSecondary
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                AmountText(
+                                    Formatters.formatAmount(acc.currentBalance, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    color = if (acc.currentBalance < 0) ExpenseRed else InkPrimary,
+                                    fontSize = 15.sp
+                                )
+                                Text("Available", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = InkMuted)
+                            }
+                        }
+
+                        // Inflow / Outflow / Opening Balance row matching decompiled list_item_account_category.xml
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFF6F8FC))
+                                .border(1.dp, PearlBorderSubtle, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text("Inflow", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = InkMuted)
+                                Text(
+                                    Formatters.formatAmount(inflow, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IncomeGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Outflow", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = InkMuted)
+                                Text(
+                                    Formatters.formatAmount(outflow, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ExpenseRed,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Opening", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = InkMuted)
+                                Text(
+                                    Formatters.formatAmount(acc.openingBalance, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSecondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (acc.sourceClosingBalance != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            val diff = acc.currentBalance - acc.sourceClosingBalance
+                            Text(
+                                text = "Source Closing: ${Formatters.formatAmount(acc.sourceClosingBalance, settings.currencySymbol, settings.numberFormat)} (Diff: ${String.format("%.2f", diff)})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (kotlin.math.abs(diff) < 0.5) IncomeGreen else WarningAmber
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SkeuoButton(
+                                text = "Transactions",
+                                icon = Icons.Rounded.ReceiptLong,
+                                height = 40.dp,
+                                onClick = { statementAccount = acc },
+                                modifier = Modifier.weight(1f)
+                            )
+                            SkeuoButton(
+                                text = "Reconcile",
+                                icon = Icons.Rounded.Balance,
+                                height = 40.dp,
+                                onClick = { reconcilingAccount = acc },
+                                modifier = Modifier.weight(1f)
+                            )
+                            SkeuoIconButton(
+                                icon = Icons.Rounded.Edit,
+                                contentDescription = "Edit account",
+                                onClick = { editingAccount = acc }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fallback section if any other custom account types exist
+        val extraAccounts = activeNonPlaceholder.filter { it.type !in sectionTypes }
+        if (extraAccounts.isNotEmpty()) {
+            item { Text("Other Accounts", style = MaterialTheme.typography.labelLarge, color = InkSecondary) }
+            items(extraAccounts, key = { "extra_${it.id}" }) { acc ->
+                MilkyCard(cornerRadius = 22.dp, onClick = { statementAccount = acc }) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        AccountProviderBadge(acc.type, acc.name, acc.providerCode, acc.logoUrl, size = 44.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(acc.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        AmountText(Formatters.formatAmount(acc.currentBalance, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances))
                     }
                 }
             }
@@ -259,27 +493,30 @@ fun AccountsScreen(
         }
     }
 
-    if (isCreating || showEditor != null) {
-        AccountEditorDialog(
-            existing = showEditor,
+    // Full-Screen Account Create / Edit Screen
+    if (createType != null || editingAccount != null) {
+        AccountEditorFullScreen(
+            existing = editingAccount,
+            initialType = createType ?: editingAccount?.type ?: AccountType.BANK,
             defaultCurrency = settings.currencyCode,
-            onDismiss = { isCreating = false; showEditor = null },
+            onDismiss = { createType = null; editingAccount = null },
             onSave = { acc, isPeopleNew, isReceivable ->
                 if (isPeopleNew) {
                     vm.savePeopleAccount(acc, isReceivable = isReceivable)
                 } else {
                     vm.saveAccount(acc)
                 }
-                isCreating = false
-                showEditor = null
+                createType = null
+                editingAccount = null
             },
-            onArchiveToggle = { acc -> vm.archiveAccount(acc, !acc.isArchived); showEditor = null },
-            onDelete = { acc -> vm.deleteOrArchiveAccount(acc); showEditor = null }
+            onArchiveToggle = { acc -> vm.archiveAccount(acc, !acc.isArchived); editingAccount = null },
+            onDelete = { acc -> vm.deleteOrArchiveAccount(acc); editingAccount = null }
         )
     }
 
+    // Full-Screen Account Reconciliation Screen
     reconcilingAccount?.let { acc ->
-        ReconcileAccountDialog(
+        ReconcileAccountFullScreen(
             account = acc,
             currencySymbol = settings.currencySymbol,
             onDismiss = { reconcilingAccount = null },
@@ -290,50 +527,151 @@ fun AccountsScreen(
         )
     }
 
+    // Full-Screen Account Transactions Statement Screen (shows ALL transactions linked to selected account)
     statementAccount?.let { acc ->
-        val accMap = accounts.associateBy { it.id }
-        val accTxs = transactions.filter { it.accountId == acc.id || it.toAccountId == acc.id }
-        AlertDialog(
-            onDismissRequest = { statementAccount = null },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("${acc.name} Statement") },
-            text = {
-                Column(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Current Balance: ${Formatters.formatAmount(acc.currentBalance, settings.currencySymbol, settings.numberFormat)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = GlassPurpleCore
-                    )
-                    if (accTxs.isEmpty()) {
-                        Text("No transactions recorded for this account yet.", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(accTxs, key = { it.id }) { tx ->
-                                TransactionRowCard(
-                                    tx = tx,
-                                    accountName = accMap[tx.accountId]?.name ?: "Account",
-                                    toAccountName = tx.toAccountId?.let { accMap[it]?.name },
-                                    category = tx.categoryId?.let { catMap[it] },
-                                    currencySymbol = settings.currencySymbol,
-                                    numberFormat = settings.numberFormat,
-                                    dateFormat = settings.dateFormat,
-                                    hideBalances = settings.hideBalances,
-                                    onClick = { statementAccount = null; onOpenTransactionDetail(tx) }
+        val accMap = remember(accounts) { accounts.associateBy { it.id } }
+        val accTxs = remember(transactions, acc.id) {
+            transactions
+                .filter { it.accountId == acc.id || it.toAccountId == acc.id }
+                .sortedWith(compareByDescending<TransactionEntity> { it.dateMillis }.thenByDescending { it.id })
+        }
+        val accInflow = inflowByAccount[acc.id] ?: 0.0
+        val accOutflow = outflowByAccount[acc.id] ?: 0.0
+
+        FullScreenModalScreen(
+            title = acc.name,
+            subtitle = "${AccountType.label(acc.type)} • ${accTxs.size} transaction(s)",
+            onDismiss = { statementAccount = null },
+            scrollable = false,
+            trailingAction = {
+                SkeuoIconButton(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = "Edit account",
+                    onClick = {
+                        statementAccount = null
+                        editingAccount = acc
+                    },
+                    visualSize = 40.dp
+                )
+            },
+            bottomBar = {
+                SkeuoButton(
+                    text = "Reconcile",
+                    icon = Icons.Rounded.Balance,
+                    onClick = {
+                        statementAccount = null
+                        reconcilingAccount = acc
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                LiquidGlassButton(
+                    text = "Add Transaction",
+                    icon = Icons.Rounded.Add,
+                    onClick = {
+                        statementAccount = null
+                        vm.openQuickAdd(TransactionType.EXPENSE)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true, contentPadding = PaddingValues(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AccountProviderBadge(
+                                accountType = acc.type,
+                                name = acc.name,
+                                providerCode = acc.providerCode,
+                                logoUrl = acc.logoUrl,
+                                size = 50.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Available Balance", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                                AmountText(
+                                    Formatters.formatAmount(acc.currentBalance, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    color = if (acc.currentBalance < 0) ExpenseRed else InkPrimary,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Total Inflow", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                                AmountText(
+                                    Formatters.formatAmount(accInflow, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    color = IncomeGreen,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Total Outflow", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                                AmountText(
+                                    Formatters.formatAmount(accOutflow, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    color = ExpenseRed,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Opening", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                                AmountText(
+                                    Formatters.formatAmount(acc.openingBalance, settings.currencySymbol, settings.numberFormat, hidden = settings.hideBalances),
+                                    color = InkSecondary,
+                                    fontSize = 14.sp
                                 )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = { SkeuoButton("Close", { statementAccount = null }) }
-        )
+
+                item {
+                    Text(
+                        "All Transactions (${accTxs.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary
+                    )
+                }
+
+                if (accTxs.isEmpty()) {
+                    item {
+                        SkeuoEmptyState(
+                            icon = Icons.Rounded.ReceiptLong,
+                            title = "No transactions yet",
+                            message = "Any income, expense, refund, or transfer linked to ${acc.name} will appear here."
+                        )
+                    }
+                } else {
+                    items(accTxs, key = { it.id }) { tx ->
+                        TransactionRowCard(
+                            tx = tx,
+                            accountName = accMap[tx.accountId]?.name ?: "Account",
+                            toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+                            category = tx.categoryId?.let { catMap[it] },
+                            currencySymbol = settings.currencySymbol,
+                            numberFormat = settings.numberFormat,
+                            dateFormat = settings.dateFormat,
+                            hideBalances = settings.hideBalances,
+                            onClick = { onOpenTransactionDetail(tx) }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun AccountEditorDialog(
+private fun AccountEditorFullScreen(
     existing: AccountEntity?,
+    initialType: String,
     defaultCurrency: String,
     onDismiss: () -> Unit,
     onSave: (account: AccountEntity, isPeopleNew: Boolean, isReceivable: Boolean) -> Unit,
@@ -341,14 +679,14 @@ private fun AccountEditorDialog(
     onDelete: (AccountEntity) -> Unit
 ) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-    var type by remember { mutableStateOf(existing?.type ?: AccountType.BANK) }
+    var type by remember { mutableStateOf(existing?.type ?: initialType) }
     var providerCode by remember { mutableStateOf(existing?.providerCode.orEmpty()) }
     var customDomain by remember { mutableStateOf("") }
     var personPhone by remember { mutableStateOf(existing?.personPhone.orEmpty()) }
     var searchQuery by remember { mutableStateOf("") }
 
     val initialIsNegative = (existing?.openingBalance ?: 0.0) < 0.0
-    var balanceSignMode by remember { mutableIntStateOf(if (initialIsNegative) 1 else 0) } // 0=Positive/Receivable, 1=Negative/Payable
+    var balanceSignMode by remember { mutableIntStateOf(if (initialIsNegative) 1 else 0) }
     var amountText by remember {
         mutableStateOf(
             existing?.openingBalance?.let {
@@ -373,278 +711,14 @@ private fun AccountEditorDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        shape = RoundedCornerShape(26.dp),
-        title = { Text(if (existing == null) "New Account" else "Edit Account", fontWeight = FontWeight.Bold, color = InkPrimary) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Account Type", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(AccountType.all) { t ->
-                        SkeuoChip(
-                            label = AccountType.label(t),
-                            selected = type == t,
-                            onClick = {
-                                if (type != t) {
-                                    type = t
-                                    providerCode = ""
-                                    searchQuery = ""
-                                    error = ""
-                                }
-                            }
-                        )
-                    }
-                }
-
-                // Pakistan Banks Picker (all major banks with emblems/logos)
-                if (isPakistanBank) {
-                    val banks = remember(searchQuery) { FinancialProviderCatalog.searchBanks(searchQuery) }
-                    Text("Select Pakistani Bank (${banks.size})", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                    SkeuoTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        label = "Search Bank",
-                        placeholder = "HBL, Meezan, UBL, Alfalah..."
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .verticalScroll(rememberScrollState())
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFF6F8FC))
-                            .border(1.dp, PearlBorderSubtle, RoundedCornerShape(16.dp))
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        banks.forEach { bank ->
-                            val selected = providerCode == bank.code
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) Color.White else Color.Transparent)
-                                    .border(
-                                        width = if (selected) 1.2.dp else 0.dp,
-                                        color = if (selected) GlassPurpleCore.copy(alpha = 0.55f) else Color.Transparent,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable {
-                                        providerCode = bank.code
-                                        name = bank.shortName
-                                        error = ""
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ProviderEmblemBadge(provider = bank, size = 34.dp)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    bank.name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) GlassPurpleDeep else InkPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (selected) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = GlassPurpleCore, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Pakistan Mobile Wallets Picker (all major wallets with emblems/logos)
-                if (isWallet) {
-                    val wallets = remember(searchQuery) { FinancialProviderCatalog.searchWallets(searchQuery) }
-                    Text("Select Pakistani Mobile Wallet (${wallets.size})", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                    SkeuoTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        label = "Search Wallet",
-                        placeholder = "JazzCash, Easypaisa, SadaPay, NayaPay..."
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .verticalScroll(rememberScrollState())
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFF6F8FC))
-                            .border(1.dp, PearlBorderSubtle, RoundedCornerShape(16.dp))
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        wallets.forEach { wallet ->
-                            val selected = providerCode == wallet.code
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) Color.White else Color.Transparent)
-                                    .border(
-                                        width = if (selected) 1.2.dp else 0.dp,
-                                        color = if (selected) GlassPurpleCore.copy(alpha = 0.55f) else Color.Transparent,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable {
-                                        providerCode = wallet.code
-                                        name = wallet.shortName
-                                        error = ""
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ProviderEmblemBadge(provider = wallet, size = 34.dp)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    wallet.name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) GlassPurpleDeep else InkPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (selected) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = GlassPurpleCore, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // International Bank / Vault (manual name entry + live auto-fetched HTTPS logo preview)
-                if (isIntlBank) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFF6F8FC))
-                            .border(1.dp, PearlBorderSubtle, RoundedCornerShape(16.dp))
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AccountProviderBadge(
-                            accountType = AccountType.INTERNATIONAL_BANK,
-                            name = name.ifBlank { "Bank" },
-                            logoUrl = resolvedIntlLogoUrl,
-                            size = 44.dp
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto Logo Preview", style = MaterialTheme.typography.labelLarge, color = InkPrimary)
-                            Text(
-                                "Type any international bank or vault name below — logo fetches over HTTPS automatically.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
-                            )
-                        }
-                    }
-                }
-
-                val nameLabel = when {
-                    isPeople -> "Person Name"
-                    isIntlBank -> "International Bank / Vault Name"
-                    isWallet -> "Wallet Account Title"
-                    isPakistanBank -> "Bank Account Title"
-                    type == AccountType.CASH -> "Cash Account Name"
-                    else -> "Account Name"
-                }
-                val namePlaceholder = when {
-                    isPeople -> "e.g., Ali Hassan, Bilal Traders"
-                    isIntlBank -> "e.g., Wise, HSBC, Revolut, Payoneer"
-                    isWallet -> "e.g., JazzCash Personal"
-                    isPakistanBank -> "e.g., Meezan Salary Account"
-                    type == AccountType.CASH -> "e.g., Wallet Cash, Home Vault"
-                    else -> "e.g., Savings Account"
-                }
-                SkeuoTextField(
-                    value = name,
-                    onValueChange = { name = it; error = "" },
-                    label = nameLabel,
-                    placeholder = namePlaceholder,
-                    modifier = Modifier.testTag("account_name_input")
-                )
-
-                if (isIntlBank) {
-                    SkeuoTextField(
-                        value = customDomain,
-                        onValueChange = { customDomain = it },
-                        label = "Website Domain (Optional)",
-                        placeholder = "e.g., wise.com, hsbc.com"
-                    )
-                }
-
-                if (isPeople) {
-                    SkeuoTextField(
-                        value = personPhone,
-                        onValueChange = { personPhone = it },
-                        label = "Phone / Contact Details",
-                        placeholder = "e.g., 0300-1234567"
-                    )
-                }
-
-                Text(
-                    text = if (isPeople) "Person Balance Type" else "Balance Type",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = InkSecondary
-                )
-                GooeySegmentedMenu(
-                    options = if (isPeople) listOf("Receivable (+)", "Payable (-)") else listOf("Positive (+)", "Negative (-)"),
-                    selectedIndex = balanceSignMode,
-                    onSelect = { balanceSignMode = it },
-                    modifier = Modifier.testTag("account_balance_sign_selector")
-                )
-
-                SkeuoTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it; error = "" },
-                    label = when {
-                        isPeople && balanceSignMode == 0 -> "Receivable Amount (They owe me)"
-                        isPeople && balanceSignMode == 1 -> "Payable Amount (I owe them)"
-                        balanceSignMode == 0 -> "Opening Positive Balance"
-                        else -> "Opening Negative Balance"
-                    },
-                    placeholder = "0.00",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.testTag("account_amount_input")
-                )
-
-                SkeuoTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = if (isPeople) "Person Details / Notes" else "Account Details / Notes",
-                    placeholder = when {
-                        isPeople -> "Relation, address, repayment terms..."
-                        isWallet -> "Registered mobile number, limit..."
-                        isPakistanBank -> "Branch, IBAN / last 4 digits..."
-                        isIntlBank -> "Currency, SWIFT/IBAN note..."
-                        else -> "Notes"
-                    }
-                )
-
-                if (error.isNotEmpty()) Text(error, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
-                if (existing != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SkeuoButton(
-                            if (existing.isArchived) "Restore" else "Archive",
-                            { onArchiveToggle(existing) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SkeuoButton("Delete", { onDelete(existing) }, tint = ExpenseRed, modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        },
-        confirmButton = {
+    FullScreenModalScreen(
+        title = if (existing == null) "New ${AccountType.label(type)}" else "Edit Account",
+        subtitle = "Select type, logo & opening balance",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SkeuoButton("Cancel", onDismiss, modifier = Modifier.weight(1f))
             LiquidGlassButton(
-                text = "Save",
+                text = "Save Account",
                 onClick = {
                     if (name.isBlank()) {
                         error = if (isPeople) "Person name is required." else "Account name is required."
@@ -688,15 +762,270 @@ private fun AccountEditorDialog(
                         balanceSignMode == 0
                     )
                 },
-                modifier = Modifier.testTag("save_account_button")
+                modifier = Modifier.weight(1f).testTag("save_account_button")
             )
-        },
-        dismissButton = { SkeuoButton("Cancel", onDismiss) }
-    )
+        }
+    ) {
+        Text("Account Type", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(AccountType.all) { t ->
+                SkeuoChip(
+                    label = AccountType.label(t),
+                    selected = type == t,
+                    onClick = {
+                        if (type != t) {
+                            type = t
+                            providerCode = ""
+                            searchQuery = ""
+                            error = ""
+                        }
+                    }
+                )
+            }
+        }
+
+        // Pakistan Banks Picker (all major banks with real local logos)
+        if (isPakistanBank) {
+            val banks = remember(searchQuery) { FinancialProviderCatalog.searchBanks(searchQuery) }
+            Text("Select Pakistani Bank (${banks.size})", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+            SkeuoTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = "Search Bank",
+                placeholder = "HBL, Meezan, ABL, UBL, Alfalah..."
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFFF6F8FC))
+                    .border(1.dp, PearlBorderSubtle, RoundedCornerShape(18.dp))
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                banks.forEach { bank ->
+                    val selected = providerCode == bank.code
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) Color.White else Color.Transparent)
+                            .border(
+                                width = if (selected) 1.3.dp else 0.dp,
+                                color = if (selected) GlassPurpleCore.copy(alpha = 0.6f) else Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable {
+                                providerCode = bank.code
+                                name = bank.shortName
+                                error = ""
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ProviderEmblemBadge(provider = bank, size = 38.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            bank.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) GlassPurpleDeep else InkPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = GlassPurpleCore, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pakistan Mobile Wallets Picker (with real local logos)
+        if (isWallet) {
+            val wallets = remember(searchQuery) { FinancialProviderCatalog.searchWallets(searchQuery) }
+            Text("Select Pakistani Mobile Wallet (${wallets.size})", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+            SkeuoTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = "Search Wallet",
+                placeholder = "JazzCash, Easypaisa, SadaPay, NayaPay..."
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFFF6F8FC))
+                    .border(1.dp, PearlBorderSubtle, RoundedCornerShape(18.dp))
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                wallets.forEach { wallet ->
+                    val selected = providerCode == wallet.code
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) Color.White else Color.Transparent)
+                            .border(
+                                width = if (selected) 1.3.dp else 0.dp,
+                                color = if (selected) GlassPurpleCore.copy(alpha = 0.6f) else Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable {
+                                providerCode = wallet.code
+                                name = wallet.shortName
+                                error = ""
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ProviderEmblemBadge(provider = wallet, size = 38.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            wallet.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) GlassPurpleDeep else InkPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = GlassPurpleCore, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // International Bank / Vault auto HTTPS logo preview
+        if (isIntlBank) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFFF6F8FC))
+                    .border(1.dp, PearlBorderSubtle, RoundedCornerShape(18.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AccountProviderBadge(
+                    accountType = AccountType.INTERNATIONAL_BANK,
+                    name = name.ifBlank { "Bank" },
+                    logoUrl = resolvedIntlLogoUrl,
+                    size = 48.dp
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Auto Logo Preview", style = MaterialTheme.typography.labelLarge, color = InkPrimary)
+                    Text(
+                        "Type any international bank or vault name below — logo fetches over HTTPS automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+                }
+            }
+        }
+
+        val nameLabel = when {
+            isPeople -> "Person Name"
+            isIntlBank -> "International Bank / Vault Name"
+            isWallet -> "Wallet Account Title"
+            isPakistanBank -> "Bank Account Title"
+            type == AccountType.CASH -> "Cash Account Name"
+            else -> "Account Name"
+        }
+        val namePlaceholder = when {
+            isPeople -> "e.g., Ali Hassan, Bilal Traders"
+            isIntlBank -> "e.g., Wise, HSBC, Revolut, Payoneer"
+            isWallet -> "e.g., JazzCash Personal"
+            isPakistanBank -> "e.g., ABL Salary Account"
+            type == AccountType.CASH -> "e.g., Wallet Cash, Home Vault"
+            else -> "e.g., Savings Account"
+        }
+        SkeuoTextField(
+            value = name,
+            onValueChange = { name = it; error = "" },
+            label = nameLabel,
+            placeholder = namePlaceholder,
+            modifier = Modifier.testTag("account_name_input")
+        )
+
+        if (isIntlBank) {
+            SkeuoTextField(
+                value = customDomain,
+                onValueChange = { customDomain = it },
+                label = "Website Domain (Optional)",
+                placeholder = "e.g., wise.com, hsbc.com"
+            )
+        }
+
+        if (isPeople) {
+            SkeuoTextField(
+                value = personPhone,
+                onValueChange = { personPhone = it },
+                label = "Phone / Contact Details",
+                placeholder = "e.g., 0300-1234567"
+            )
+        }
+
+        Text(
+            text = if (isPeople) "Person Balance Type" else "Balance Type",
+            style = MaterialTheme.typography.labelMedium,
+            color = InkSecondary
+        )
+        GooeySegmentedMenu(
+            options = if (isPeople) listOf("Receivable (+)", "Payable (-)") else listOf("Positive (+)", "Negative (-)"),
+            selectedIndex = balanceSignMode,
+            onSelect = { balanceSignMode = it },
+            modifier = Modifier.testTag("account_balance_sign_selector")
+        )
+
+        SkeuoTextField(
+            value = amountText,
+            onValueChange = { amountText = it; error = "" },
+            label = when {
+                isPeople && balanceSignMode == 0 -> "Receivable Amount (They owe me)"
+                isPeople && balanceSignMode == 1 -> "Payable Amount (I owe them)"
+                balanceSignMode == 0 -> "Opening Positive Balance"
+                else -> "Opening Negative Balance"
+            },
+            placeholder = "0.00",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.testTag("account_amount_input")
+        )
+
+        SkeuoTextField(
+            value = notes,
+            onValueChange = { notes = it },
+            label = if (isPeople) "Person Details / Notes" else "Account Details / Notes",
+            placeholder = when {
+                isPeople -> "Relation, address, repayment terms..."
+                isWallet -> "Registered mobile number, limit..."
+                isPakistanBank -> "Branch, IBAN / last 4 digits..."
+                isIntlBank -> "Currency, SWIFT/IBAN note..."
+                else -> "Notes"
+            }
+        )
+
+        if (error.isNotEmpty()) Text(error, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
+        if (existing != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SkeuoButton(
+                    if (existing.isArchived) "Restore" else "Archive",
+                    { onArchiveToggle(existing) },
+                    modifier = Modifier.weight(1f)
+                )
+                SkeuoButton("Delete", { onDelete(existing) }, tint = ExpenseRed, modifier = Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 @Composable
-private fun ReconcileAccountDialog(
+private fun ReconcileAccountFullScreen(
     account: AccountEntity,
     currencySymbol: String,
     onDismiss: () -> Unit,
@@ -705,29 +1034,41 @@ private fun ReconcileAccountDialog(
     var target by remember { mutableStateOf(String.format("%.2f", account.currentBalance)) }
     var reason by remember { mutableStateOf("Physical count reconciliation") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text("Reconcile ${account.name}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Current Recorded Balance: $currencySymbol ${String.format("%.2f", account.currentBalance)}", style = MaterialTheme.typography.bodySmall)
-                SkeuoTextField(
-                    value = target,
-                    onValueChange = { target = it },
-                    label = "Actual Verified Balance ($currencySymbol)",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
-                SkeuoTextField(reason, { reason = it }, "Audit Reason")
-            }
-        },
-        confirmButton = {
-            LiquidGlassButton("Adjust & Log", onClick = {
-                val valNum = target.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
-                onConfirm(valNum, reason)
-            })
-        },
-        dismissButton = { SkeuoButton("Cancel", onDismiss) }
-    )
+    FullScreenModalScreen(
+        title = "Reconcile ${account.name}",
+        subtitle = "Verify & adjust actual balance",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SkeuoButton("Cancel", onDismiss, modifier = Modifier.weight(1f))
+            LiquidGlassButton(
+                text = "Adjust & Log",
+                onClick = {
+                    val valNum = target.replace(",", "").toDoubleOrNull() ?: return@LiquidGlassButton
+                    onConfirm(valNum, reason)
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    ) {
+        MilkyCard(cornerRadius = 22.dp, showGlossSwoosh = true) {
+            Text(
+                "Current Recorded Balance",
+                style = MaterialTheme.typography.labelMedium,
+                color = InkSecondary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            AmountText(
+                "$currencySymbol ${String.format("%.2f", account.currentBalance)}",
+                color = InkPrimary,
+                fontSize = 22.sp
+            )
+        }
+        SkeuoTextField(
+            value = target,
+            onValueChange = { target = it },
+            label = "Actual Verified Balance ($currencySymbol)",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        )
+        SkeuoTextField(reason, { reason = it }, "Audit Reason")
+    }
 }

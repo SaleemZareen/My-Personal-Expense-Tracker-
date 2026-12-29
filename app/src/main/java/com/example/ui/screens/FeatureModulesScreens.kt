@@ -354,28 +354,24 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var amount by remember { mutableStateOf("") }
         var timeText by remember { mutableStateOf("09:00 AM") }
         var notes by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = {
+        FullScreenModalScreen(
+            title = "Add Reminder",
+            subtitle = "$selectedDay $monthTitle",
+            onDismiss = {
                 draftTemplateTitle = ""
                 showAddDialog = false
             },
-            containerColor = MilkyWhite,
-            title = { Text("Add Reminder", fontWeight = FontWeight.Bold, color = InkPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkeuoTextField(value = title, onValueChange = { title = it }, label = "Title (e.g. Electricity Bill)")
-                    SkeuoTextField(
-                        value = amount,
-                        onValueChange = { amount = it },
-                        label = "Amount (optional)",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                    )
-                    SkeuoTextField(value = timeText, onValueChange = { timeText = it }, label = "Time")
-                    SkeuoTextField(value = notes, onValueChange = { notes = it }, label = "Notes (optional)")
-                }
-            },
-            confirmButton = {
-                TextButton(
+            bottomBar = {
+                SkeuoButton(
+                    text = "Cancel",
+                    onClick = {
+                        draftTemplateTitle = ""
+                        showAddDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                LiquidGlassButton(
+                    text = "Save",
                     onClick = {
                         if (title.isNotBlank()) {
                             val dCal = Calendar.getInstance().apply {
@@ -394,16 +390,25 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                             draftTemplateTitle = ""
                             showAddDialog = false
                         }
-                    }
-                ) { Text("Save", color = GlassPurpleCore, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    draftTemplateTitle = ""
-                    showAddDialog = false
-                }) { Text("Cancel", color = InkSecondary) }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
-        )
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SkeuoTextField(value = title, onValueChange = { title = it }, label = "Title (e.g. Electricity Bill)")
+                    SkeuoTextField(
+                        value = amount,
+                        onValueChange = { amount = it },
+                        label = "Amount (optional)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    SkeuoTextField(value = timeText, onValueChange = { timeText = it }, label = "Time")
+                    SkeuoTextField(value = notes, onValueChange = { notes = it }, label = "Notes (optional)")
+                }
+            }
+        }
     }
 }
 
@@ -519,15 +524,37 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var name by remember(draftEventName) { mutableStateOf(draftEventName) }
         var budget by remember { mutableStateOf("") }
         var notes by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = {
+        FullScreenModalScreen(
+            title = "Create Event",
+            subtitle = "Track spending for a trip, wedding, or project",
+            onDismiss = {
                 draftEventName = ""
                 showAdd = false
             },
-            containerColor = MilkyWhite,
-            title = { Text("Create Event", fontWeight = FontWeight.Bold, color = InkPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            bottomBar = {
+                SkeuoButton(
+                    text = "Cancel",
+                    onClick = {
+                        draftEventName = ""
+                        showAdd = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                LiquidGlassButton(
+                    text = "Save",
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            vm.saveEvent(EventEntity(name = name.trim(), budgetAmount = budget.toDoubleOrNull() ?: 0.0, notes = notes.trim()))
+                            draftEventName = ""
+                            showAdd = false
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SkeuoTextField(value = name, onValueChange = { name = it }, label = "Event Name (e.g. Northern Areas Trip)")
                     SkeuoTextField(
                         value = budget,
@@ -537,21 +564,8 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     )
                     SkeuoTextField(value = notes, onValueChange = { notes = it }, label = "Notes (optional)")
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (name.isNotBlank()) {
-                        vm.saveEvent(EventEntity(name = name.trim(), budgetAmount = budget.toDoubleOrNull() ?: 0.0, notes = notes.trim()))
-                        draftEventName = ""
-                        showAdd = false
-                    }
-                }) { Text("Save", color = GlassPurpleCore, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = {
-                draftEventName = ""
-                showAdd = false
-            }) { Text("Cancel", color = InkSecondary) } }
-        )
+            }
+        }
     }
 }
 
@@ -721,44 +735,46 @@ fun InvestmentsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         var current by remember { mutableStateOf("") }
         var qty by remember { mutableStateOf("") }
         val types = listOf("Stocks", "Gold", "Mutual Fund", "Fixed Deposit", "Property", "Other")
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            containerColor = MilkyWhite,
-            title = { Text("Add Investment", fontWeight = FontWeight.Bold, color = InkPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SkeuoTextField(value = name, onValueChange = { name = it }, label = "Asset Name")
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        types.take(3).forEach { t ->
-                            FilterChip(selected = assetType == t, onClick = { assetType = t }, label = { Text(t, maxLines = 1) })
+        FullScreenModalScreen(
+            title = "Add Investment",
+            subtitle = "Track stocks, gold, funds, property & deposits",
+            onDismiss = { showAdd = false },
+            bottomBar = {
+                SkeuoButton("Cancel", { showAdd = false }, modifier = Modifier.weight(1f))
+                LiquidGlassButton(
+                    text = "Save",
+                    onClick = {
+                        val invAmt = invested.toDoubleOrNull() ?: 0.0
+                        val curAmt = current.toDoubleOrNull() ?: invAmt
+                        if (name.isNotBlank()) {
+                            vm.saveInvestment(InvestmentEntity(name = name.trim(), assetType = assetType, investedAmount = invAmt, currentValue = curAmt, quantity = qty.trim()))
+                            showAdd = false
                         }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        types.drop(3).forEach { t ->
-                            FilterChip(selected = assetType == t, onClick = { assetType = t }, label = { Text(t, maxLines = 1) })
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        ) {
+            MilkyCard(cornerRadius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(value = name, onValueChange = { name = it }, label = "Asset Name")
+                    Text("Asset Type", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(types) { t ->
+                            SkeuoChip(t, assetType == t, { assetType = t })
                         }
                     }
                     SkeuoTextField(value = invested, onValueChange = { invested = it }, label = "Invested Amount", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     SkeuoTextField(value = current, onValueChange = { current = it }, label = "Current Value", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     SkeuoTextField(value = qty, onValueChange = { qty = it }, label = "Units / Quantity (optional)")
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val invAmt = invested.toDoubleOrNull() ?: 0.0
-                    val curAmt = current.toDoubleOrNull() ?: invAmt
-                    if (name.isNotBlank()) {
-                        vm.saveInvestment(InvestmentEntity(name = name.trim(), assetType = assetType, investedAmount = invAmt, currentValue = curAmt, quantity = qty.trim()))
-                        showAdd = false
-                    }
-                }) { Text("Save", color = GlassPurpleCore, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel", color = InkSecondary) } }
-        )
+            }
+        }
     }
 }
 
 // ---------- TRAVEL MODE ----------
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     BackHandler { vm.navigateMore(MoreRoute.HUB) }
@@ -769,6 +785,10 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     var symbol by remember(settings.travelCurrencySymbol) { mutableStateOf(settings.travelCurrencySymbol) }
     var rateText by remember(settings.travelExchangeRate) { mutableStateOf(settings.travelExchangeRate.toString()) }
     var location by remember(settings.travelLocation) { mutableStateOf(settings.travelLocation) }
+    var startDateMillis by remember(settings.travelStartDateMillis) { mutableStateOf(settings.travelStartDateMillis) }
+    var endDateMillis by remember(settings.travelEndDateMillis) { mutableStateOf(settings.travelEndDateMillis) }
+    var pickingStartDate by remember { mutableStateOf(false) }
+    var pickingEndDate by remember { mutableStateOf(false) }
 
     MilkyCanvasBackground(modifier = modifier) {
         LazyColumn(
@@ -797,6 +817,26 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     Text("Trip Details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
                     Spacer(modifier = Modifier.height(10.dp))
                     SkeuoTextField(value = location, onValueChange = { location = it }, label = "Destination City / Country")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkeuoButton(
+                            text = if (startDateMillis > 0L) Formatters.formatDate(startDateMillis, settings.dateFormat) else "Start Date",
+                            icon = Icons.Rounded.DateRange,
+                            onClick = { pickingStartDate = true },
+                            modifier = Modifier.weight(1f).testTag("travel_start_date_btn")
+                        )
+                        SkeuoButton(
+                            text = if (endDateMillis > 0L) Formatters.formatDate(endDateMillis, settings.dateFormat) else "End Date",
+                            icon = Icons.Rounded.Event,
+                            onClick = { pickingEndDate = true },
+                            modifier = Modifier.weight(1f).testTag("travel_end_date_btn")
+                        )
+                    }
+                    if (startDateMillis > 0L && endDateMillis >= startDateMillis) {
+                        val days = (((endDateMillis - startDateMillis) / (1000L * 60 * 60 * 24)) + 1L).coerceAtLeast(1L)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SkeuoBadge("Trip duration: $days day(s)", GlassPurpleDeep, GlassPurpleSoft)
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("Travel Currency", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
@@ -842,7 +882,7 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                                 color = InkPrimary
                             )
                             Text(
-                                "= ${Formatters.formatAmount(parsedRate, settings.currencySymbol, settings.numberFormat, showDecimals = true)}",
+                                "= ${Formatters.formatAmountWithPrecision(parsedRate, settings.currencySymbol, settings.numberFormat, settings.decimalPlaces.coerceAtLeast(2))}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = GlassPurpleCore
@@ -856,7 +896,7 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                                 color = InkSecondary
                             )
                             Text(
-                                "= ${Formatters.formatAmount(parsedRate * 100.0, settings.currencySymbol, settings.numberFormat, showDecimals = false)}",
+                                "= ${Formatters.formatAmountWithPrecision(parsedRate * 100.0, settings.currencySymbol, settings.numberFormat, settings.decimalPlaces)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = IncomeGreen
@@ -868,12 +908,15 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         text = "Save Travel Settings",
                         icon = Icons.Rounded.Check,
                         onClick = {
+                            val safeEnd = if (endDateMillis > 0L && startDateMillis > 0L && endDateMillis < startDateMillis) startDateMillis else endDateMillis
                             vm.setTravelMode(
                                 enabled = enabled,
                                 currencyCode = code,
                                 currencySymbol = symbol,
                                 exchangeRate = rateText.toDoubleOrNull() ?: 1.0,
-                                location = location
+                                location = location,
+                                startDateMillis = startDateMillis,
+                                endDateMillis = safeEnd
                             )
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -881,6 +924,38 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+    if (pickingStartDate) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = if (startDateMillis > 0L) startDateMillis else System.currentTimeMillis())
+        DatePickerDialog(
+            onDismissRequest = { pickingStartDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { startDateMillis = it }
+                    pickingStartDate = false
+                }) { Text("Set", color = GlassPurpleDeep, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingStartDate = false }) { Text("Cancel") }
+            }
+        ) { DatePicker(state = state) }
+    }
+
+    if (pickingEndDate) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = if (endDateMillis > 0L) endDateMillis else System.currentTimeMillis())
+        DatePickerDialog(
+            onDismissRequest = { pickingEndDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { endDateMillis = it }
+                    pickingEndDate = false
+                }) { Text("Set", color = GlassPurpleDeep, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingEndDate = false }) { Text("Cancel") }
+            }
+        ) { DatePicker(state = state) }
     }
 }
 

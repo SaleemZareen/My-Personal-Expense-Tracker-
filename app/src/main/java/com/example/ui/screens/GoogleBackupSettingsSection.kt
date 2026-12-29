@@ -292,9 +292,8 @@ fun GoogleBackupSettingsSection(
                 color = InkSecondary
             )
             Spacer(modifier = Modifier.height(10.dp))
-            LiquidGlassButton(
+            GoogleBrandSignInButton(
                 text = "Sign in with Google",
-                icon = Icons.Rounded.AccountCircle,
                 onClick = { triggerGoogleSignIn(switchAccount = false) },
                 modifier = Modifier.fillMaxWidth().testTag("google_sign_in_button")
             )
@@ -576,71 +575,74 @@ fun GoogleBackupSettingsSection(
         )
     }
 
-    // 4. Restore Backup Picker Dialog (displays Portable vs Legacy badge)
+    // 4. Restore Backup Picker (Full-Screen)
     if (showRestoreDialog) {
-        AlertDialog(
-            onDismissRequest = { showRestoreDialog = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Restore From Google Drive", fontWeight = FontWeight.Bold, color = InkPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (driveBusy) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = GlassPurpleCore, strokeWidth = 2.dp)
-                            Text("Fetching backups from \"My Finance Manager\"...", style = MaterialTheme.typography.bodySmall)
+        FullScreenModalScreen(
+            title = "Restore From Google Drive",
+            subtitle = "Backups inside \"My Finance Manager\" folder",
+            onDismiss = { showRestoreDialog = false },
+            bottomBar = {
+                SkeuoButton("Close", { showRestoreDialog = false }, modifier = Modifier.fillMaxWidth())
+            }
+        ) {
+            if (driveBusy) {
+                MilkyCard(cornerRadius = 20.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = GlassPurpleCore, strokeWidth = 2.dp)
+                        Text("Fetching backups from \"My Finance Manager\"...", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            } else if (driveBackups.isEmpty()) {
+                MilkyCard(cornerRadius = 20.dp) {
+                    Text(
+                        "No backups found for this Google account inside the \"My Finance Manager\" folder yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InkSecondary
+                    )
+                }
+            } else {
+                driveBackups.forEach { item ->
+                    val isPortable = BackupEncryptionMode.fromId(item.encryptionMode) == BackupEncryptionMode.PORTABLE_V2
+                    MilkyCard(
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(14.dp),
+                        onClick = { confirmRestoreItem = item }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                Formatters.formatDate(item.createdTimeMillis, "dd MMM yyyy, hh:mm a"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary
+                            )
+                            SkeuoBadge(
+                                text = if (isPortable) "Cross-Device" else "Legacy",
+                                color = if (isPortable) IncomeGreen else WarningAmber,
+                                backgroundColor = if (isPortable) Color(0xFFEAF7F0) else WarningAmberSoft
+                            )
                         }
-                    } else if (driveBackups.isEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "No backups found for this Google account inside the \"My Finance Manager\" folder yet.",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Size: ${DriveBackupCoordinator.formatBytes(item.sizeBytes)} • Backup v${item.backupVersion} • App v${item.appVersion}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GlassPurpleDeep
+                        )
+                        Text(
+                            if (isPortable) "Password-protected (restores on any device)" else "Device-bound key (original device only)",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                             color = InkSecondary
                         )
-                    } else {
-                        driveBackups.forEach { item ->
-                            val isPortable = BackupEncryptionMode.fromId(item.encryptionMode) == BackupEncryptionMode.PORTABLE_V2
-                            MilkyCard(
-                                cornerRadius = 16.dp,
-                                contentPadding = PaddingValues(12.dp),
-                                onClick = { confirmRestoreItem = item }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        Formatters.formatDate(item.createdTimeMillis, "dd MMM yyyy, hh:mm a"),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InkPrimary
-                                    )
-                                    SkeuoBadge(
-                                        text = if (isPortable) "Cross-Device" else "Legacy",
-                                        color = if (isPortable) IncomeGreen else WarningAmber,
-                                        backgroundColor = if (isPortable) Color(0xFFEAF7F0) else WarningAmberSoft
-                                    )
-                                }
-                                Text(
-                                    "Size: ${DriveBackupCoordinator.formatBytes(item.sizeBytes)} • Backup v${item.backupVersion} • App v${item.appVersion}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = GlassPurpleDeep
-                                )
-                                Text(
-                                    if (isPortable) "Password-protected (restores on any device)" else "Device-bound key (original device only)",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = InkSecondary
-                                )
-                                if (item.recordSummary.isNotBlank()) {
-                                    Text(item.recordSummary, style = MaterialTheme.typography.labelSmall, color = InkSecondary)
-                                }
-                            }
+                        if (item.recordSummary.isNotBlank()) {
+                            Text(item.recordSummary, style = MaterialTheme.typography.labelSmall, color = InkSecondary)
                         }
                     }
                 }
-            },
-            confirmButton = { SkeuoButton("Close", { showRestoreDialog = false }) }
-        )
+            }
+        }
     }
 
     // 5. Enter Recovery Password & Confirm Restore Dialog
@@ -670,57 +672,51 @@ fun GoogleBackupSettingsSection(
                 }
             )
         } else {
-            AlertDialog(
-                onDismissRequest = { confirmRestoreItem = null },
-                containerColor = MilkyWhite,
-                shape = RoundedCornerShape(24.dp),
-                title = { Text("Legacy Device-Bound Backup", fontWeight = FontWeight.Bold, color = InkPrimary) },
-                text = {
-                    Text(
-                        "This older backup (MFM_ENC_V1) was encrypted with an Android Keystore key bound to the original device. It can only be decrypted on that device. After restoring or on your original device, create a new password-protected backup for cross-device safety.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
-                    )
-                },
-                confirmButton = {
-                    LiquidGlassButton("Try Restore Here", onClick = {
-                        val chosen = item
-                        confirmRestoreItem = null
-                        showRestoreDialog = false
-                        val accountEmail = settings.googleEmail.ifBlank { settings.googleAccountId }
-                        scope.launch {
-                            when (val auth = GoogleAuthManager.authorizeDriveFileScope(context, accountEmail)) {
-                                is DriveAuthResult.Authorized -> vm.restoreFromDriveBackup(auth.accessToken, chosen.fileId, null)
-                                is DriveAuthResult.NeedsConsent -> {
-                                    pendingAction = PendingDriveAction.LIST_FOR_RESTORE
-                                    consentLauncher.launch(IntentSenderRequest.Builder(auth.intentSender).build())
-                                }
-                                is DriveAuthResult.Error -> vm.reportDriveMessage(auth.message)
+            FullScreenInfoDialog(
+                title = "Legacy Device-Bound Backup",
+                icon = Icons.Rounded.Key,
+                accentColor = WarningAmber,
+                onDismiss = { confirmRestoreItem = null },
+                primaryLabel = "Try Restore Here",
+                onPrimary = {
+                    val chosen = item
+                    confirmRestoreItem = null
+                    showRestoreDialog = false
+                    val accountEmail = settings.googleEmail.ifBlank { settings.googleAccountId }
+                    scope.launch {
+                        when (val auth = GoogleAuthManager.authorizeDriveFileScope(context, accountEmail)) {
+                            is DriveAuthResult.Authorized -> vm.restoreFromDriveBackup(auth.accessToken, chosen.fileId, null)
+                            is DriveAuthResult.NeedsConsent -> {
+                                pendingAction = PendingDriveAction.LIST_FOR_RESTORE
+                                consentLauncher.launch(IntentSenderRequest.Builder(auth.intentSender).build())
                             }
+                            is DriveAuthResult.Error -> vm.reportDriveMessage(auth.message)
                         }
-                    })
+                    }
                 },
-                dismissButton = { SkeuoButton("Cancel", { confirmRestoreItem = null }) }
-            )
+                secondaryLabel = "Cancel"
+            ) {
+                Text(
+                    "This older backup (MFM_ENC_V1) was encrypted with an Android Keystore key bound to the original device. It can only be decrypted on that device. After restoring or on your original device, create a new password-protected backup for cross-device safety.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSecondary
+                )
+            }
         }
     }
 
     if (showSetupHelp) {
-        AlertDialog(
-            onDismissRequest = { showSetupHelp = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Google Cloud Setup Checklist", fontWeight = FontWeight.Bold, color = InkPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("1. Enable Google Drive API in Google Cloud Console.", style = MaterialTheme.typography.bodySmall, color = InkPrimary)
-                    Text("2. Create an OAuth 2.0 Android client for package com.aistudio.myfinancemanager.qkvrxp with your SHA-1 & SHA-256 fingerprints.", style = MaterialTheme.typography.bodySmall, color = InkPrimary)
-                    Text("3. Create an OAuth 2.0 Web client ID and add GOOGLE_WEB_CLIENT_ID in AI Studio Secrets (or .env).", style = MaterialTheme.typography.bodySmall, color = InkPrimary)
-                    Text("4. Add scope .../auth/drive.file on the OAuth consent screen.", style = MaterialTheme.typography.bodySmall, color = InkPrimary)
-                }
-            },
-            confirmButton = { SkeuoButton("Got It", { showSetupHelp = false }) }
-        )
+        FullScreenInfoDialog(
+            title = "Google Cloud Setup Checklist",
+            icon = Icons.Rounded.Checklist,
+            accentColor = GlassPurpleCore,
+            onDismiss = { showSetupHelp = false }
+        ) {
+            Text("1. Enable Google Drive API in Google Cloud Console.", style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
+            Text("2. Create an OAuth 2.0 Android client for package com.aistudio.myfinancemanager.qkvrxp with your SHA-1 & SHA-256 fingerprints.", style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
+            Text("3. Create an OAuth 2.0 Web client ID and add GOOGLE_WEB_CLIENT_ID in AI Studio Secrets (or .env).", style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
+            Text("4. Add scope .../auth/drive.file on the OAuth consent screen.", style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
+        }
     }
 }
 
@@ -734,16 +730,31 @@ private fun SetBackupPasswordDialog(
     var showText by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text("Set Backup Recovery Password", fontWeight = FontWeight.Bold, color = InkPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FullScreenModalScreen(
+        title = "Set Backup Recovery Password",
+        subtitle = "Required for cross-device backup restore",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SkeuoButton("Cancel", onDismiss, modifier = Modifier.weight(1f))
+            LiquidGlassButton(
+                "Save Password",
+                onClick = {
+                    when {
+                        password.length < BackupEnvelopeCodec.MIN_PASSWORD_LENGTH ->
+                            error = "Password must be at least ${BackupEnvelopeCodec.MIN_PASSWORD_LENGTH} characters."
+                        password != confirm -> error = "Passwords do not match."
+                        else -> onSave(password, confirm)
+                    }
+                },
+                modifier = Modifier.weight(1f).testTag("save_backup_password_confirm")
+            )
+        }
+    ) {
+        MilkyCard(cornerRadius = 22.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "This password encrypts your cloud backups so you can restore them on any new Android device signed into your Google account.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = InkSecondary
                 )
                 Text(
@@ -774,19 +785,8 @@ private fun SetBackupPasswordDialog(
                     Text(error, color = ExpenseRed, style = MaterialTheme.typography.labelSmall)
                 }
             }
-        },
-        confirmButton = {
-            LiquidGlassButton("Save Password", onClick = {
-                when {
-                    password.length < BackupEnvelopeCodec.MIN_PASSWORD_LENGTH ->
-                        error = "Password must be at least ${BackupEnvelopeCodec.MIN_PASSWORD_LENGTH} characters."
-                    password != confirm -> error = "Passwords do not match."
-                    else -> onSave(password, confirm)
-                }
-            }, modifier = Modifier.testTag("save_backup_password_confirm"))
-        },
-        dismissButton = { SkeuoButton("Cancel", onDismiss) }
-    )
+        }
+    }
 }
 
 @Composable
@@ -801,16 +801,32 @@ private fun ChangeBackupPasswordDialog(
     var reencryptDrive by remember { mutableStateOf(isSignedIn) }
     var error by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text("Change Backup Password", fontWeight = FontWeight.Bold, color = InkPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FullScreenModalScreen(
+        title = "Change Backup Password",
+        subtitle = "Update recovery password & re-encrypt Drive backups",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SkeuoButton("Cancel", onDismiss, modifier = Modifier.weight(1f))
+            LiquidGlassButton(
+                "Update Password",
+                onClick = {
+                    when {
+                        current.isBlank() -> error = "Enter your current password."
+                        newPwd.length < BackupEnvelopeCodec.MIN_PASSWORD_LENGTH ->
+                            error = "New password must be at least ${BackupEnvelopeCodec.MIN_PASSWORD_LENGTH} characters."
+                        newPwd != confirmNew -> error = "New passwords do not match."
+                        else -> onSubmit(current, newPwd, confirmNew, reencryptDrive)
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    ) {
+        MilkyCard(cornerRadius = 22.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "Enter your current password and choose a new recovery password. Optionally re-encrypt existing cross-device backups on Google Drive.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = InkSecondary
                 )
                 SkeuoTextField(
@@ -848,20 +864,8 @@ private fun ChangeBackupPasswordDialog(
                     Text(error, color = ExpenseRed, style = MaterialTheme.typography.labelSmall)
                 }
             }
-        },
-        confirmButton = {
-            LiquidGlassButton("Update Password", onClick = {
-                when {
-                    current.isBlank() -> error = "Enter your current password."
-                    newPwd.length < BackupEnvelopeCodec.MIN_PASSWORD_LENGTH ->
-                        error = "New password must be at least ${BackupEnvelopeCodec.MIN_PASSWORD_LENGTH} characters."
-                    newPwd != confirmNew -> error = "New passwords do not match."
-                    else -> onSubmit(current, newPwd, confirmNew, reencryptDrive)
-                }
-            })
-        },
-        dismissButton = { SkeuoButton("Cancel", onDismiss) }
-    )
+        }
+    }
 }
 
 @Composable
@@ -876,14 +880,25 @@ private fun EnterBackupPasswordDialog(
     var showText by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text(title, fontWeight = FontWeight.Bold, color = InkPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(description, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+    FullScreenModalScreen(
+        title = title,
+        subtitle = "Zero-knowledge client-side decryption",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SkeuoButton("Cancel", onDismiss, modifier = Modifier.weight(1f))
+            LiquidGlassButton(
+                confirmLabel,
+                onClick = {
+                    if (pwd.isBlank()) error = "Enter your backup recovery password."
+                    else onConfirm(pwd)
+                },
+                modifier = Modifier.weight(1f).testTag("enter_backup_password_confirm")
+            )
+        }
+    ) {
+        MilkyCard(cornerRadius = 22.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
                 SkeuoTextField(
                     value = pwd,
                     onValueChange = { pwd = it; error = "" },
@@ -899,15 +914,8 @@ private fun EnterBackupPasswordDialog(
                     Text(error, color = ExpenseRed, style = MaterialTheme.typography.labelSmall)
                 }
             }
-        },
-        confirmButton = {
-            LiquidGlassButton(confirmLabel, onClick = {
-                if (pwd.isBlank()) error = "Enter your backup recovery password."
-                else onConfirm(pwd)
-            }, modifier = Modifier.testTag("enter_backup_password_confirm"))
-        },
-        dismissButton = { SkeuoButton("Cancel", onDismiss) }
-    )
+        }
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

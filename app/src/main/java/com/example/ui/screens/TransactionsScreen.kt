@@ -23,7 +23,9 @@ import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
 import com.example.ui.viewmodel.MainTab
 import com.example.ui.viewmodel.MoreRoute
+import com.example.ui.viewmodel.TransactionSortMode
 import com.example.util.Formatters
+import com.example.util.PeriodFilter
 import java.util.Calendar
 import java.util.Locale
 import androidx.compose.foundation.clickable
@@ -48,7 +50,9 @@ fun TransactionsScreen(
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
     val catMap = remember(categories) { categories.associateBy { it.id } }
 
+    val selectedPeriod by vm.selectedPeriod.collectAsStateWithLifecycle()
     var showFilters by remember { mutableStateOf(false) }
+    var showSortDialog by remember { mutableStateOf(false) }
     var bulkMode by remember { mutableStateOf(false) }
     val selectedIds = remember { mutableStateListOf<Long>() }
     var confirmBulkDelete by remember { mutableStateOf(false) }
@@ -74,10 +78,11 @@ fun TransactionsScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SkeuoIconButton(
-                    icon = if (filter.sortByAmountDesc) Icons.Rounded.AttachMoney else Icons.Rounded.CalendarMonth,
-                    contentDescription = "Toggle sort order",
-                    selected = filter.sortByAmountDesc,
-                    onClick = { vm.updateFilter { it.copy(sortByAmountDesc = !it.sortByAmountDesc) } }
+                    icon = Icons.Rounded.SwapVert,
+                    contentDescription = "Sort transactions",
+                    selected = filter.sortMode != TransactionSortMode.NEWEST || filter.sortByAmountDesc,
+                    onClick = { showSortDialog = true },
+                    modifier = Modifier.testTag("tx_sort_button")
                 )
                 SkeuoIconButton(
                     icon = Icons.Rounded.FilterList,
@@ -160,6 +165,76 @@ fun TransactionsScreen(
 
                 visualSize = 40.dp
             )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Timespan quick filters (decompiled dialog_filter_timespan parity)
+        val timespans = listOf(
+            PeriodFilter.THIS_MONTH,
+            PeriodFilter.QUARTERLY,
+            PeriodFilter.HALF_YEARLY,
+            PeriodFilter.THIS_YEAR,
+            PeriodFilter.ALL_TIME
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(timespans) { p ->
+                SkeuoChip(
+                    label = p.label,
+                    selected = selectedPeriod == p,
+                    onClick = {
+                        selectedMonthIdx = -1
+                        vm.setPeriod(p)
+                    },
+                    modifier = Modifier.testTag("tx_timespan_${p.name.lowercase()}")
+                )
+            }
+        }
+
+        if (showSortDialog) {
+            FullScreenModalScreen(
+                title = "Sort Transactions",
+                subtitle = "Choose ordering for ledger entries",
+                onDismiss = { showSortDialog = false }
+            ) {
+                MilkyCard(cornerRadius = 22.dp, contentPadding = PaddingValues(10.dp)) {
+                    TransactionSortMode.entries.forEach { mode ->
+                        val selected = filter.sortMode == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) GlassPurpleSoft else Color.Transparent)
+                                .clickable {
+                                    vm.updateFilter {
+                                        it.copy(
+                                            sortMode = mode,
+                                            sortByAmountDesc = mode == TransactionSortMode.AMOUNT_DESC
+                                        )
+                                    }
+                                    showSortDialog = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 14.dp)
+                                .testTag("tx_sort_option_${mode.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                mode.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) GlassPurpleDeep else InkPrimary
+                            )
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = GlassPurpleDeep)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -374,27 +449,26 @@ fun TransactionsScreen(
     }
 
     if (confirmBulkDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmBulkDelete = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Delete ${selectedIds.size} Transactions?") },
-            text = { Text("Each account balance will be automatically reversed. This cannot be undone.") },
-            confirmButton = {
-                LiquidGlassButton(
-                    text = "Delete All",
-                    accentStart = ExpenseRed,
-                    accentEnd = ExpenseRed,
-                    onClick = {
-                        vm.deleteTransactionsBulk(selectedIds.toList())
-                        selectedIds.clear()
-                        bulkMode = false
-                        confirmBulkDelete = false
-                    }
-                )
-            },
-            dismissButton = { SkeuoButton("Cancel", { confirmBulkDelete = false }) }
-        )
+        FullScreenInfoDialog(
+            title = "Delete ${selectedIds.size} Transactions?",
+            icon = Icons.Rounded.DeleteForever,
+            accentColor = ExpenseRed,
+            primaryAccent = ExpenseRed,
+            primaryLabel = "Delete All",
+            onDismiss = { confirmBulkDelete = false },
+            onPrimary = {
+                vm.deleteTransactionsBulk(selectedIds.toList())
+                selectedIds.clear()
+                bulkMode = false
+                confirmBulkDelete = false
+            }
+        ) {
+            Text(
+                "Each account balance will be automatically reversed. This cannot be undone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkSecondary
+            )
+        }
     }
 }
 
@@ -414,43 +488,52 @@ fun TransactionDetailDialog(
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        shape = RoundedCornerShape(26.dp),
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(TransactionType.label(tx.type), style = MaterialTheme.typography.titleLarge)
-                SkeuoBadge(
-                    text = tx.type,
-                    color = when (tx.type) {
-                        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreen
-                        TransactionType.EXPENSE -> ExpenseRed
-                        else -> GlassPurpleCore
-                    },
-                    backgroundColor = when (tx.type) {
-                        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreenSoft
-                        TransactionType.EXPENSE -> ExpenseRedSoft
-                        else -> GlassPurpleSoft
-                    }
-                )
-            }
+    val accent = when (tx.type) {
+        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreen
+        TransactionType.EXPENSE -> ExpenseRed
+        else -> GlassPurpleCore
+    }
+    val softBg = when (tx.type) {
+        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreenSoft
+        TransactionType.EXPENSE -> ExpenseRedSoft
+        else -> GlassPurpleSoft
+    }
+
+    FullScreenModalScreen(
+        title = TransactionType.label(tx.type),
+        subtitle = "${Formatters.formatDate(tx.dateMillis, dateFormat)} ${tx.timeText}".trim(),
+        onDismiss = onDismiss,
+        trailingAction = {
+            SkeuoBadge(text = tx.type, color = accent, backgroundColor = softBg)
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AmountText(
-                    text = Formatters.formatAmount(tx.amount, currencySymbol, numberFormat),
-                    fontSize = 24.sp,
-                    color = when (tx.type) {
-                        TransactionType.INCOME, TransactionType.REFUND -> IncomeGreen
-                        TransactionType.EXPENSE -> ExpenseRed
-                        else -> GlassPurpleCore
-                    }
-                )
+        bottomBar = {
+            SkeuoButton(
+                text = "Delete",
+                icon = Icons.Rounded.DeleteOutline,
+                tint = ExpenseRed,
+                onClick = { confirmDelete = true },
+                modifier = Modifier.weight(1f)
+            )
+            LiquidGlassButton(
+                text = "Edit",
+                icon = Icons.Rounded.Edit,
+                onClick = onEdit,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    ) {
+        MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true, contentPadding = PaddingValues(18.dp)) {
+            Text("Amount", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+            Spacer(modifier = Modifier.height(4.dp))
+            AmountText(
+                text = Formatters.formatAmount(tx.amount, currencySymbol, numberFormat),
+                fontSize = 28.sp,
+                color = accent,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        MilkyCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DetailRow("Description", tx.description.ifBlank { "—" })
                 DetailRow("Date", "${Formatters.formatDate(tx.dateMillis, dateFormat)} ${tx.timeText}".trim())
                 DetailRow("Account", if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) "$accountName → $toAccountName" else accountName)
@@ -464,46 +547,37 @@ fun TransactionDetailDialog(
                 }
                 if (tx.notes.isNotBlank()) DetailRow("Notes", tx.notes)
                 if (tx.sourceVoucherType.isNotBlank()) DetailRow("Source Voucher", tx.sourceVoucherType)
-
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SkeuoButton("Edit", onEdit, icon = Icons.Rounded.Edit, modifier = Modifier.weight(1f))
-                    SkeuoButton("Copy", onDuplicate, icon = Icons.Rounded.ContentCopy, modifier = Modifier.weight(1f))
-                }
             }
-        },
-        confirmButton = {
-            SkeuoButton(
-                text = "Delete",
-                icon = Icons.Rounded.DeleteOutline,
-                tint = ExpenseRed,
-                onClick = { confirmDelete = true }
-            )
-        },
-        dismissButton = { SkeuoButton("Close", onDismiss) }
-    )
+        }
+        SkeuoButton(
+            text = "Duplicate Entry",
+            icon = Icons.Rounded.ContentCopy,
+            tint = GlassPurpleDeep,
+            onClick = onDuplicate,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = MilkyWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Delete Transaction?") },
-            text = { Text("This will remove the record and reverse its impact on account balances.") },
-            confirmButton = {
-                LiquidGlassButton(
-                    text = "Confirm Delete",
-                    accentStart = ExpenseRed,
-                    accentEnd = ExpenseRed,
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                        onDismiss()
-                    }
-                )
-            },
-            dismissButton = { SkeuoButton("Cancel", { confirmDelete = false }) }
-        )
+        FullScreenInfoDialog(
+            title = "Delete Transaction?",
+            icon = Icons.Rounded.DeleteOutline,
+            accentColor = ExpenseRed,
+            primaryAccent = ExpenseRed,
+            primaryLabel = "Confirm Delete",
+            onDismiss = { confirmDelete = false },
+            onPrimary = {
+                confirmDelete = false
+                onDelete()
+                onDismiss()
+            }
+        ) {
+            Text(
+                "This will remove the record and reverse its impact on account balances.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkSecondary
+            )
+        }
     }
 }
 

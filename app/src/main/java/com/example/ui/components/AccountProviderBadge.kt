@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -123,12 +125,40 @@ fun ProviderEmblemBadge(
     val accent = runCatching {
         Color(android.graphics.Color.parseColor(provider.brandColorHex))
     }.getOrDefault(GlassPurpleCore)
-    MonogramSquircleBadge(
-        initials = provider.badgeText,
-        accentColor = accent,
-        size = size,
-        modifier = modifier
-    )
+    val logoResId = provider.logoResId
+    if (logoResId != null) {
+        val shape = RoundedCornerShape(size * 0.30f)
+        Box(
+            modifier = modifier
+                .size(size)
+                .shadow(7.dp, shape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                .clip(shape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color.White, Color(0xFFFAFBFD), Color(0xFFEEF2F7))
+                    )
+                )
+                .border(1.2.dp, accent.copy(alpha = 0.28f), shape)
+                .padding((size * 0.14f).coerceAtLeast(4.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = logoResId),
+                contentDescription = "${provider.name} logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(size * 0.14f))
+            )
+        }
+    } else {
+        MonogramSquircleBadge(
+            initials = provider.badgeText,
+            accentColor = accent,
+            size = size,
+            modifier = modifier
+        )
+    }
 }
 
 @Composable

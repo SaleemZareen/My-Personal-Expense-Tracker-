@@ -61,6 +61,33 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MyFinanceManagerApp(vm: FinanceViewModel) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val isUnlocked by vm.isUnlocked.collectAsStateWithLifecycle()
+    val settingsLoaded by vm.settingsLoaded.collectAsStateWithLifecycle()
+
+    if (!settingsLoaded) {
+        Box(modifier = Modifier.fillMaxSize().background(MilkyWhite))
+        return
+    }
+
+    if (!isUnlocked) {
+        PinLockScreen(onUnlock = { vm.unlockWithPin(it) })
+        return
+    }
+
+    if (!settings.hasCompletedOnboarding) {
+        WelcomeWalkthroughScreen(vm = vm)
+        return
+    }
+
+    MainAppScaffold(vm = vm, settings = settings)
+}
+
+@Composable
+private fun MainAppScaffold(
+    vm: FinanceViewModel,
+    settings: com.example.data.local.UserSettings
+) {
     val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
     val moreRoute by vm.moreRoute.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -70,10 +97,8 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
     val reminders by vm.reminders.collectAsStateWithLifecycle()
     val budgetStatuses by vm.budgetStatuses.collectAsStateWithLifecycle()
     val recurringRules by vm.recurringRules.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
     val quickAddType by vm.quickAddType.collectAsStateWithLifecycle()
     val quickAddIsAtm by vm.quickAddIsAtm.collectAsStateWithLifecycle()
-    val isUnlocked by vm.isUnlocked.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -84,8 +109,8 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
         }
     }
 
-    val now = System.currentTimeMillis()
     val unreadAlertsCount = remember(reminders, budgetStatuses, recurringRules) {
+        val now = System.currentTimeMillis()
         reminders.count { !it.isCompleted && it.dateMillis <= now + 86_400_000L * 3 } +
             budgetStatuses.count { it.isOverspent || it.progress >= 0.85f } +
             recurringRules.count { it.isActive && it.nextDueDateMillis <= now + 86_400_000L * 3 }
@@ -105,11 +130,6 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
     val activeDrawerNavId = when {
         selectedTab == MainTab.MORE && moreRoute != MoreRoute.HUB -> "more_${moreRoute.name}"
         else -> "tab_${selectedTab.id}"
-    }
-
-    if (!isUnlocked) {
-        PinLockScreen(onUnlock = { vm.unlockWithPin(it) })
-        return
     }
 
     val isDrawerFullyClosed = drawerState.currentValue == DrawerValue.Closed &&
@@ -296,6 +316,13 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
 
         BackHandler(enabled = drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) {
             scope.launch { drawerState.close() }
+        }
+        BackHandler(
+            enabled = !(drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) &&
+                selectedTab != MainTab.HOME &&
+                !(selectedTab == MainTab.MORE && moreRoute != MoreRoute.HUB)
+        ) {
+            vm.selectTab(MainTab.HOME)
         }
     }
 

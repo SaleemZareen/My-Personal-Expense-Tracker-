@@ -416,23 +416,23 @@ fun AppDrawerContent(
     }
 
     if (showPrivacyDialog) {
-        AlertDialog(
-            onDismissRequest = { showPrivacyDialog = false },
-            containerColor = MilkyWhite,
-            title = { Text("Privacy Policy", color = InkPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "My Finance Manager stores all your accounts, transactions, budgets, reminders, events, investments, and receipts locally on your device. No financial data is sent to external servers. Backups you create can be encrypted with AES-256-GCM using your own passphrase.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showPrivacyDialog = false }) {
-                    Text("Close", color = GlassPurpleCore, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        )
+        FullScreenInfoDialog(
+            title = "Privacy Policy",
+            icon = Icons.Rounded.Shield,
+            accentColor = GlassPurpleCore,
+            onDismiss = { showPrivacyDialog = false }
+        ) {
+            Text(
+                "My Finance Manager stores all your accounts, transactions, budgets, reminders, events, investments, and receipts locally on your device. No financial data is sent to external servers. Backups you create can be encrypted with AES-256-GCM using your own passphrase.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkSecondary
+            )
+            Text(
+                "Optional Google Drive backup only accesses files created by this app (drive.file scope) inside your own Google Drive folder.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted
+            )
+        }
     }
 }
 

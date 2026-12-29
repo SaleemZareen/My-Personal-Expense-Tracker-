@@ -47,16 +47,41 @@ object Formatters {
         showDecimals: Boolean = true,
         includeSign: Boolean = false,
         hidden: Boolean = false
+    ): String = formatAmountWithPrecision(
+        value = value,
+        symbol = symbol,
+        numberFormat = numberFormat,
+        decimalPlaces = if (showDecimals) 2 else 0,
+        stripZeroDecimals = showDecimals,
+        includeSign = includeSign,
+        hidden = hidden
+    )
+
+    fun formatAmountWithPrecision(
+        value: Double,
+        symbol: String = "Rs.",
+        numberFormat: String = "PK",
+        decimalPlaces: Int = 2,
+        stripZeroDecimals: Boolean = false,
+        includeSign: Boolean = false,
+        hidden: Boolean = false
     ): String {
         if (hidden) return "$symbol ••••••"
+        val places = decimalPlaces.coerceIn(0, 3)
         val isNegative = value < -0.0001
         val absVal = abs(value)
-        val roundedCents = round(absVal * 100.0)
-        val hasFraction = showDecimals && (roundedCents % 100.0) != 0.0
+        val factor = when (places) {
+            0 -> 1.0
+            1 -> 10.0
+            2 -> 100.0
+            else -> 1000.0
+        }
+        val roundedScaled = round(absVal * factor)
+        val effectivePlaces = if (places > 0 && stripZeroDecimals && (roundedScaled % factor) == 0.0) 0 else places
         val formattedNumber = if (numberFormat == "PK") {
-            formatSouthAsian(absVal, hasFraction)
+            formatSouthAsian(absVal, effectivePlaces)
         } else {
-            val pattern = if (hasFraction) "#,##0.00" else "#,##0"
+            val pattern = if (effectivePlaces > 0) "#,##0." + "0".repeat(effectivePlaces) else "#,##0"
             DecimalFormat(pattern, DecimalFormatSymbols(Locale.US)).format(absVal)
         }
         val sign = when {
@@ -67,15 +92,12 @@ object Formatters {
         return "$sign$symbol $formattedNumber"
     }
 
-    private fun formatSouthAsian(value: Double, showFraction: Boolean): String {
-        val rounded = if (showFraction) {
-            String.format(Locale.US, "%.2f", value)
-        } else {
-            String.format(Locale.US, "%.0f", value)
-        }
+    private fun formatSouthAsian(value: Double, decimalPlaces: Int): String {
+        val places = decimalPlaces.coerceIn(0, 3)
+        val rounded = String.format(Locale.US, "%.${places}f", value)
         val parts = rounded.split(".")
         val intPart = parts[0]
-        val fracPart = if (parts.size > 1 && showFraction) ".${parts[1]}" else ""
+        val fracPart = if (parts.size > 1 && places > 0) ".${parts[1]}" else ""
 
         if (intPart.length <= 3) return intPart + fracPart
         val lastThree = intPart.takeLast(3)

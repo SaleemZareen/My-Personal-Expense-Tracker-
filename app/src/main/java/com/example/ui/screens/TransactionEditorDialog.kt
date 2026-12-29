@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -222,33 +223,44 @@ fun TransactionEditorDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
     ) {
-        MilkyCard(
+        BackHandler {
+            if (showDetailsPage) showDetailsPage = false else onDismiss()
+        }
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 16.dp)
-                .heightIn(max = 760.dp),
-            cornerRadius = 26.dp,
-            elevation = 18.dp,
-            contentPadding = PaddingValues(16.dp)
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(MilkyWhite, CanvasPearlTop, CanvasPearlBottom)
+                    )
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Header
+            // Full-Screen Header with Back Arrow
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showDetailsPage) {
-                        SkeuoIconButton(
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            onClick = { showDetailsPage = false },
-                            visualSize = 40.dp
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    SkeuoIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        onClick = { if (showDetailsPage) showDetailsPage = false else onDismiss() },
+                        visualSize = 44.dp,
+                        modifier = Modifier.testTag("tx_editor_back_button")
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = when {
                             showDetailsPage -> "Detail"
@@ -257,7 +269,8 @@ fun TransactionEditorDialog(
                             else -> "Add Transaction"
                         },
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary
                     )
                 }
                 SkeuoIconButton(icon = Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss)
@@ -882,67 +895,56 @@ private fun InlineAmountCalculatorDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MilkyWhite,
-        title = { Text("Amount Calculator", fontWeight = FontWeight.Bold, color = InkPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFF6F8FC))
-                        .border(1.dp, Color(0xFFDCE2EE), RoundedCornerShape(14.dp))
-                        .padding(14.dp)
-                ) {
-                    Text(
-                        expr,
-                        fontFamily = NumericFontFamily,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                keys.forEach { row ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { k ->
-                            val isOp = k in listOf("÷", "×", "-", "+", "C")
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF2F5FA))))
-                                    .border(1.dp, Color.White, RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        expr = when (k) {
-                                            "C" -> "0"
-                                            else -> if (expr == "0" && k !in listOf(".", "+", "-", "×", "÷")) k else expr + k
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    k,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp,
-                                    color = if (isOp) GlassPurpleCore else InkPrimary
-                                )
-                            }
-                        }
+    FullScreenModalScreen(
+        title = "Amount Calculator",
+        subtitle = "Tap keys to compute an exact amount",
+        onDismiss = onDismiss,
+        bottomBar = {
+            SkeuoButton("Cancel", onDismiss, modifier = Modifier.weight(1f))
+            LiquidGlassButton("= Use Amount", onClick = { onApply(evaluate(expr)) }, modifier = Modifier.weight(1f))
+        }
+    ) {
+        MilkyCard(cornerRadius = 22.dp, showGlossSwoosh = true, contentPadding = PaddingValues(18.dp)) {
+            Text(
+                expr,
+                fontFamily = NumericFontFamily,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = InkPrimary,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        keys.forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { k ->
+                    val isOp = k in listOf("÷", "×", "-", "+", "C")
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(64.dp)
+                            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF0F4FA))))
+                            .border(1.2.dp, Color.White, RoundedCornerShape(18.dp))
+                            .clickable {
+                                expr = when (k) {
+                                    "C" -> "0"
+                                    else -> if (expr == "0" && k !in listOf(".", "+", "-", "×", "÷")) k else expr + k
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            k,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 22.sp,
+                            color = if (isOp) GlassPurpleCore else InkPrimary
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            LiquidGlassButton("= Use", onClick = { onApply(evaluate(expr)) })
-        },
-        dismissButton = {
-            SkeuoButton("Cancel", onDismiss)
         }
-    )
+    }
 }
