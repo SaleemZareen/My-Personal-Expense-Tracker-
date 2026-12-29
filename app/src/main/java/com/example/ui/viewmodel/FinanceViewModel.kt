@@ -4,6 +4,14 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.backup.AutoBackupWorker
+import com.example.data.backup.BackupEncryptionMode
+import com.example.data.backup.BackupEnvelopeCodec
+import com.example.data.backup.DriveBackupCoordinator
+import com.example.data.backup.DriveBackupItem
+import com.example.data.backup.GoogleAuthManager
+import com.example.data.backup.LocalKeystoreSecretVault
+import com.example.data.backup.SignedInGoogleProfile
 import com.example.data.io.ExportBackupManager
 import com.example.data.io.HysabKytabParser
 import com.example.data.io.ImportCommitReport
@@ -184,6 +192,16 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val _quickAddIsAtm = MutableStateFlow(false)
     val quickAddIsAtm: StateFlow<Boolean> = _quickAddIsAtm.asStateFlow()
 
+    // Google Drive Backup state (NO OAuth tokens held in StateFlow or stored in Room)
+    private val driveCoordinator by lazy { DriveBackupCoordinator.forContext(getApplication(), db) }
+    private val _driveBackups = MutableStateFlow<List<DriveBackupItem>>(emptyList())
+    val driveBackups: StateFlow<List<DriveBackupItem>> = _driveBackups.asStateFlow()
+    private val _driveBusy = MutableStateFlow(false)
+    val driveBusy: StateFlow<Boolean> = _driveBusy.asStateFlow()
+    private val _driveStatus = MutableStateFlow("")
+    val driveStatus: StateFlow<String> = _driveStatus.asStateFlow()
+    val isGoogleAuthConfigured: Boolean get() = GoogleAuthManager.isConfigured()
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             repo.ensureStarterCategoriesSynced()
@@ -207,7 +225,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val activeAccounts = accs.filter { !it.isArchived }
 
         val cashBal = activeAccounts.filter { it.type == AccountType.CASH }.sumOf { it.currentBalance }
-        val bankBal = activeAccounts.filter { it.type == AccountType.BANK }.sumOf { it.currentBalance }
+        val bankBal = activeAccounts.filter { it.type == AccountType.BANK || it.type == AccountType.INTERNATIONAL_BANK }.sumOf { it.currentBalance }
         val walletBal = activeAccounts.filter { it.type == AccountType.MOBILE_WALLET }.sumOf { it.currentBalance }
         val savingsBal = activeAccounts.filter { it.type == AccountType.SAVINGS }.sumOf { it.currentBalance }
         val availableLiquid = cashBal + bankBal + walletBal + savingsBal
@@ -458,6 +476,33 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repo.saveAccount(account)
             notify(if (account.id == 0L) "Account created" else "Account updated")
+        }
+    }
+
+    fun savePeopleAccount(account: AccountEntity, isReceivable: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.saveAccount(account)
+            val contactId = db.contactDao().insert(
+                ContactEntity(
+                    name = account.name,
+                    phone = account.personPhone,
+                    notes = account.notes
+                )
+            )
+            val amount = kotlin.math.abs(account.openingBalance)
+            if (amount > 0.0) {
+                db.debtDao().insertDebt(
+                    DebtRecordEntity(
+                        contactId = contactId,
+                        personName = account.name,
+                        direction = if (isReceivable) DebtDirection.OWED_TO_ME else DebtDirection.I_OWE,
+                        principalAmount = amount,
+                        repaidAmount = 0.0,
+                        description = account.notes.ifBlank { "Created from People Account" }
+                    )
+                )
+            }
+            notify(if (isReceivable) "People account created (Receivable)" else "People account created (Payable)")
         }
     }
 
@@ -949,6 +994,257 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun toggleDrawerPinned() {
         viewModelScope.launch { preferences.setDrawerPinned(!settings.value.drawerPinned) }
     }
+
+    // ---- Google Account & Encrypted Drive Backup ----
+    fun reportDriveMessage(msg: String) {
+        _driveStatus.value = msg
+        notify(msg)
+    }
+
+    fun onGoogleSignedIn(profile: SignedInGoogleProfile) {
+        viewModelScope.launch {
+            // Clear cached Drive listings so account switching never mixes backups
+            _driveBackups.value = emptyList()
+            preferences.setGoogleAccount(
+                accountId = profile.accountId,
+                displayName = profile.displayName,
+                email = profile.email,
+                photoUrl = profile.photoUrl
+            )
+            val s = settings.value
+            if (s.autoBackupEnabled) {
+                val next = AutoBackupWorker.schedule(getApplication(), true, s.autoBackupFrequency, s.autoBackupWifiOnly)
+                preferences.setAutoBackupSettings(true, s.autoBackupFrequency, s.autoBackupWifiOnly, next)
+            }
+            _driveStatus.value = "Connected as ${profile.email}"
+            notify("Signed in as ${profile.email}")
+        }
+    }
+
+    fun signOutGoogleAccount() {
+        viewModelScope.launch {
+            // Signing out NEVER deletes local financial data.
+            _driveBackups.value = emptyList()
+            preferences.clearGoogleAccount()
+            AutoBackupWorker.schedule(getApplication(), false, settings.value.autoBackupFrequency, settings.value.autoBackupWifiOnly)
+            preferences.setAutoBackupSettings(false, settings.value.autoBackupFrequency, settings.value.autoBackupWifiOnly, 0L)
+            _driveStatus.value = "Signed out safely. All local financial data remains on this device."
+            notify("Signed out safely (local data untouched)")
+        }
+    }
+
+    private val secretVault by lazy { LocalKeystoreSecretVault.forContext(getApplication()) }
+
+    fun hasLocalBackupSecret(): Boolean =
+        settings.value.backupPasswordVerifier.isNotBlank() && secretVault.hasSecret()
+
+    suspend fun setBackupEncryptionPassword(password: String, confirm: String): Result<String> {
+        if (password != confirm) return Result.failure(IllegalArgumentException("Passwords do not match."))
+        val pwdChars = password.toCharArray()
+        return try {
+            val err = BackupEnvelopeCodec.validateRecoveryPassword(pwdChars)
+            if (err != null) return Result.failure(IllegalArgumentException(err))
+            val verifier = withContext(Dispatchers.Default) {
+                BackupEnvelopeCodec.createPasswordVerifier(pwdChars)
+            }
+            withContext(Dispatchers.IO) {
+                secretVault.saveSecret(pwdChars)
+            }
+            preferences.setBackupPasswordMetadata(
+                verifier = verifier,
+                mode = BackupEncryptionMode.PORTABLE_V2.id,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            val msg = "Cross-device backup encryption password saved securely."
+            _driveStatus.value = msg
+            notify(msg)
+            Result.success(msg)
+        } finally {
+            pwdChars.fill('\u0000')
+        }
+    }
+
+    suspend fun changeBackupEncryptionPassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmNew: String,
+        accessTokenForReencrypt: String? = null
+    ): Result<String> {
+        if (newPassword != confirmNew) return Result.failure(IllegalArgumentException("New passwords do not match."))
+        val oldChars = currentPassword.toCharArray()
+        val newChars = newPassword.toCharArray()
+        return try {
+            val err = BackupEnvelopeCodec.validateRecoveryPassword(newChars)
+            if (err != null) return Result.failure(IllegalArgumentException(err))
+
+            val storedVerifier = settings.value.backupPasswordVerifier
+            if (storedVerifier.isNotBlank()) {
+                val matches = withContext(Dispatchers.Default) {
+                    BackupEnvelopeCodec.verifyPasswordAgainstVerifier(oldChars, storedVerifier)
+                }
+                if (!matches) {
+                    return Result.failure(SecurityException("Current recovery password is incorrect."))
+                }
+            }
+
+            _driveBusy.value = true
+            var reencryptNote = ""
+            val accountId = settings.value.googleAccountId
+            if (!accessTokenForReencrypt.isNullOrBlank() && accountId.isNotBlank()) {
+                _driveStatus.value = "Re-encrypting existing Drive backups with new password..."
+                val outcome = withContext(Dispatchers.IO) {
+                    driveCoordinator.reencryptPortableBackupsOnDrive(
+                        accessToken = accessTokenForReencrypt,
+                        ownerAccountId = accountId,
+                        oldPassword = oldChars,
+                        newPassword = newChars
+                    )
+                }
+                reencryptNote = " ${outcome.message}"
+            }
+
+            val verifier = withContext(Dispatchers.Default) {
+                BackupEnvelopeCodec.createPasswordVerifier(newChars)
+            }
+            withContext(Dispatchers.IO) {
+                secretVault.saveSecret(newChars)
+            }
+            preferences.setBackupPasswordMetadata(
+                verifier = verifier,
+                mode = BackupEncryptionMode.PORTABLE_V2.id,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            val msg = "Backup recovery password updated.$reencryptNote"
+            _driveStatus.value = msg
+            notify(msg)
+            Result.success(msg)
+        } finally {
+            oldChars.fill('\u0000')
+            newChars.fill('\u0000')
+            _driveBusy.value = false
+        }
+    }
+
+    fun backupNowToDrive(accessToken: String, recoveryPassword: String) {
+        val currentSettings = settings.value
+        if (currentSettings.googleAccountId.isBlank()) {
+            reportDriveMessage("Sign in with Google first.")
+            return
+        }
+        val pwdChars = recoveryPassword.toCharArray()
+        val validationError = BackupEnvelopeCodec.validateRecoveryPassword(pwdChars)
+        if (validationError != null) {
+            pwdChars.fill('\u0000')
+            reportDriveMessage(validationError)
+            return
+        }
+        viewModelScope.launch {
+            _driveBusy.value = true
+            _driveStatus.value = "Encrypting (cross-device AES-256-GCM) & uploading backup..."
+            try {
+                // If user has a stored local verifier, confirm the entered password matches before uploading
+                if (currentSettings.backupPasswordVerifier.isNotBlank()) {
+                    val ok = withContext(Dispatchers.Default) {
+                        BackupEnvelopeCodec.verifyPasswordAgainstVerifier(pwdChars, currentSettings.backupPasswordVerifier)
+                    }
+                    if (!ok) {
+                        val msg = "Backup recovery password does not match your configured password."
+                        _driveStatus.value = msg
+                        notify(msg)
+                        return@launch
+                    }
+                } else {
+                    // First-time portable backup: save verifier + local Keystore-wrapped secret for auto-backup
+                    val verifier = withContext(Dispatchers.Default) {
+                        BackupEnvelopeCodec.createPasswordVerifier(pwdChars)
+                    }
+                    withContext(Dispatchers.IO) { secretVault.saveSecret(pwdChars) }
+                    preferences.setBackupPasswordMetadata(
+                        verifier = verifier,
+                        mode = BackupEncryptionMode.PORTABLE_V2.id,
+                        updatedAtMillis = System.currentTimeMillis()
+                    )
+                }
+
+                val outcome = withContext(Dispatchers.IO) {
+                    driveCoordinator.performPortableBackupToDrive(
+                        accessToken = accessToken,
+                        ownerAccountId = currentSettings.googleAccountId,
+                        ownerEmail = currentSettings.googleEmail,
+                        recoveryPassword = pwdChars,
+                        preferences = preferences,
+                        settingsSnapshot = currentSettings
+                    )
+                }
+                _driveStatus.value = outcome.message
+                notify(outcome.message)
+            } finally {
+                pwdChars.fill('\u0000')
+                _driveBusy.value = false
+            }
+        }
+    }
+
+    fun refreshDriveBackups(accessToken: String) {
+        val accountId = settings.value.googleAccountId
+        if (accountId.isBlank()) return
+        viewModelScope.launch {
+            _driveBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                driveCoordinator.listAvailableBackups(accessToken, accountId)
+            }
+            _driveBusy.value = false
+            result.onSuccess { list ->
+                _driveBackups.value = list
+                _driveStatus.value = "Found ${list.size} backup(s) for this account."
+            }.onFailure { err ->
+                _driveStatus.value = err.message ?: "Unable to list Google Drive backups."
+                notify(_driveStatus.value)
+            }
+        }
+    }
+
+    fun restoreFromDriveBackup(accessToken: String, fileId: String, recoveryPassword: String? = null) {
+        val accountId = settings.value.googleAccountId
+        if (accountId.isBlank()) return
+        val pwdChars = recoveryPassword?.toCharArray()
+        viewModelScope.launch {
+            _driveBusy.value = true
+            _driveStatus.value = "Downloading, verifying & decrypting backup..."
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    driveCoordinator.restoreFromDrive(
+                        accessToken = accessToken,
+                        fileId = fileId,
+                        expectedOwnerAccountId = accountId,
+                        recoveryPassword = pwdChars,
+                        preferences = preferences
+                    )
+                }
+                _driveStatus.value = outcome.message
+                notify(outcome.message)
+            } finally {
+                pwdChars?.fill('\u0000')
+                _driveBusy.value = false
+            }
+        }
+    }
+
+    fun updateAutoBackupSettings(enabled: Boolean, frequency: String, wifiOnly: Boolean) {
+        viewModelScope.launch {
+            val active = enabled && settings.value.googleAccountId.isNotBlank()
+            val nextMillis = AutoBackupWorker.schedule(getApplication(), active, frequency, wifiOnly)
+            preferences.setAutoBackupSettings(enabled, frequency, wifiOnly, nextMillis)
+            val msg = when {
+                !enabled -> "Automatic backup turned OFF"
+                settings.value.googleAccountId.isBlank() -> "Auto-backup saved — sign in with Google to activate"
+                else -> "Automatic backup set (${frequency.lowercase().replaceFirstChar { it.uppercase() }})"
+            }
+            _driveStatus.value = msg
+            notify(msg)
+        }
+    }
+
     fun clearAllData() {
         viewModelScope.launch {
             repo.clearAllUserData()

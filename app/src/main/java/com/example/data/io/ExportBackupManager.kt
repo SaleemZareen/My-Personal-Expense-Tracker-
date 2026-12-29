@@ -35,10 +35,14 @@ data class RestoreSummary(
 
 object ExportBackupManager {
 
-    private const val BACKUP_VERSION = 2
+    const val BACKUP_VERSION = 3
     private const val DEFAULT_PBKDF2_ITERATIONS = 100_000
 
-    suspend fun buildJsonBackup(db: AppDatabase, passphrase: String? = null): String {
+    suspend fun buildJsonBackup(
+        db: AppDatabase,
+        passphrase: String? = null,
+        settingsSnapshot: UserSettings? = null
+    ): String {
         val root = JSONObject()
         root.put("app", "My Finance Manager")
         root.put("version", BACKUP_VERSION)
@@ -55,6 +59,8 @@ object ExportBackupManager {
                     put("sourceTitle", a.sourceTitle ?: JSONObject.NULL)
                     put("importBatchId", a.importBatchId ?: JSONObject.NULL)
                     put("isDemoData", a.isDemoData); put("createdAt", a.createdAt)
+                    put("providerCode", a.providerCode); put("logoUrl", a.logoUrl)
+                    put("personPhone", a.personPhone)
                 })
             }
         })
@@ -184,6 +190,46 @@ object ExportBackupManager {
                 })
             }
         })
+        payload.put("reminders", JSONArray().apply {
+            db.reminderDao().getAll().forEach { rem ->
+                put(JSONObject().apply {
+                    put("id", rem.id); put("title", rem.title); put("notes", rem.notes)
+                    put("amount", rem.amount ?: JSONObject.NULL)
+                    put("dateMillis", rem.dateMillis); put("timeText", rem.timeText)
+                    put("isCompleted", rem.isCompleted); put("createdAt", rem.createdAt)
+                })
+            }
+        })
+        payload.put("events", JSONArray().apply {
+            db.eventDao().getAll().forEach { ev ->
+                put(JSONObject().apply {
+                    put("id", ev.id); put("name", ev.name); put("budgetAmount", ev.budgetAmount)
+                    put("startDateMillis", ev.startDateMillis); put("endDateMillis", ev.endDateMillis)
+                    put("notes", ev.notes); put("isArchived", ev.isArchived); put("createdAt", ev.createdAt)
+                })
+            }
+        })
+        payload.put("investments", JSONArray().apply {
+            db.investmentDao().getAll().forEach { inv ->
+                put(JSONObject().apply {
+                    put("id", inv.id); put("name", inv.name); put("assetType", inv.assetType)
+                    put("investedAmount", inv.investedAmount); put("currentValue", inv.currentValue)
+                    put("quantity", inv.quantity); put("notes", inv.notes); put("updatedAt", inv.updatedAt)
+                })
+            }
+        })
+        if (settingsSnapshot != null) {
+            // Non-sensitive display preferences only (never include PIN hash or credentials)
+            payload.put("settings", JSONObject().apply {
+                put("currencyCode", settingsSnapshot.currencyCode)
+                put("currencySymbol", settingsSnapshot.currencySymbol)
+                put("dateFormat", settingsSnapshot.dateFormat)
+                put("numberFormat", settingsSnapshot.numberFormat)
+                put("countryCode", settingsSnapshot.countryCode)
+                put("decimalPlaces", settingsSnapshot.decimalPlaces)
+                put("financialYearStartMonth", settingsSnapshot.financialYearStartMonth)
+            })
+        }
 
         val payloadString = payload.toString()
         val checksum = sha256(payloadString)
@@ -250,6 +296,9 @@ object ExportBackupManager {
         val debtRepArr = payload.optJSONArray("debtRepayments") ?: JSONArray()
         val recurringArr = payload.optJSONArray("recurringRules") ?: JSONArray()
         val recArr = payload.optJSONArray("reconciliations") ?: JSONArray()
+        val reminderArr = payload.optJSONArray("reminders") ?: JSONArray()
+        val eventArr = payload.optJSONArray("events") ?: JSONArray()
+        val investmentArr = payload.optJSONArray("investments") ?: JSONArray()
 
         return db.withTransaction {
             db.transactionDao().deleteAll()
@@ -261,6 +310,9 @@ object ExportBackupManager {
             db.contactDao().deleteAll()
             db.recurringDao().deleteAll()
             db.reconciliationDao().deleteAll()
+            db.reminderDao().deleteAll()
+            db.eventDao().deleteAll()
+            db.investmentDao().deleteAll()
             db.accountDao().deleteAll()
             db.categoryDao().deleteAll()
 
@@ -280,7 +332,10 @@ object ExportBackupManager {
                         sourceTitle = if (o.isNull("sourceTitle")) null else o.optString("sourceTitle"),
                         importBatchId = if (o.isNull("importBatchId")) null else o.optLong("importBatchId"),
                         isDemoData = o.optBoolean("isDemoData", false),
-                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        providerCode = o.optString("providerCode", ""),
+                        logoUrl = o.optString("logoUrl", ""),
+                        personPhone = o.optString("personPhone", "")
                     )
                 )
             }
@@ -482,6 +537,54 @@ object ExportBackupManager {
                         difference = o.optDouble("difference", 0.0),
                         reason = o.optString("reason", ""),
                         reconciledAt = o.optLong("reconciledAt", System.currentTimeMillis())
+                    )
+                )
+            }
+
+            for (i in 0 until reminderArr.length()) {
+                val o = reminderArr.getJSONObject(i)
+                db.reminderDao().insert(
+                    ReminderEntity(
+                        id = o.optLong("id", 0),
+                        title = o.getString("title"),
+                        notes = o.optString("notes", ""),
+                        amount = if (o.isNull("amount")) null else o.optDouble("amount"),
+                        dateMillis = o.optLong("dateMillis", System.currentTimeMillis()),
+                        timeText = o.optString("timeText", ""),
+                        isCompleted = o.optBoolean("isCompleted", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+
+            for (i in 0 until eventArr.length()) {
+                val o = eventArr.getJSONObject(i)
+                db.eventDao().insert(
+                    EventEntity(
+                        id = o.optLong("id", 0),
+                        name = o.getString("name"),
+                        budgetAmount = o.optDouble("budgetAmount", 0.0),
+                        startDateMillis = o.optLong("startDateMillis", System.currentTimeMillis()),
+                        endDateMillis = o.optLong("endDateMillis", System.currentTimeMillis()),
+                        notes = o.optString("notes", ""),
+                        isArchived = o.optBoolean("isArchived", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+
+            for (i in 0 until investmentArr.length()) {
+                val o = investmentArr.getJSONObject(i)
+                db.investmentDao().insert(
+                    InvestmentEntity(
+                        id = o.optLong("id", 0),
+                        name = o.getString("name"),
+                        assetType = o.optString("assetType", "Stocks"),
+                        investedAmount = o.optDouble("investedAmount", 0.0),
+                        currentValue = o.optDouble("currentValue", 0.0),
+                        quantity = o.optString("quantity", ""),
+                        notes = o.optString("notes", ""),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
                     )
                 )
             }

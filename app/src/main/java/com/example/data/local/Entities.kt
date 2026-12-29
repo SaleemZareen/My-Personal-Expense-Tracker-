@@ -8,20 +8,22 @@ object AccountType {
     const val CASH = "CASH"
     const val BANK = "BANK"
     const val MOBILE_WALLET = "MOBILE_WALLET"
+    const val INTERNATIONAL_BANK = "INTERNATIONAL_BANK"
     const val SAVINGS = "SAVINGS"
     const val CREDIT_CARD = "CREDIT_CARD"
     const val PERSONAL_LENDING = "PERSONAL_LENDING"
     const val OTHER = "OTHER"
 
-    val all = listOf(CASH, BANK, MOBILE_WALLET, SAVINGS, CREDIT_CARD, PERSONAL_LENDING, OTHER)
+    val all = listOf(CASH, BANK, MOBILE_WALLET, INTERNATIONAL_BANK, PERSONAL_LENDING, SAVINGS, CREDIT_CARD, OTHER)
 
     fun label(type: String): String = when (type) {
         CASH -> "Cash"
-        BANK -> "Bank"
+        BANK -> "Pakistan Bank"
         MOBILE_WALLET -> "Mobile Wallet"
+        INTERNATIONAL_BANK -> "Intl Bank / Vault"
         SAVINGS -> "Savings"
         CREDIT_CARD -> "Credit Card"
-        PERSONAL_LENDING -> "Personal Lending"
+        PERSONAL_LENDING -> "People Account"
         else -> "Other"
     }
 
@@ -90,7 +92,10 @@ data class AccountEntity(
     val sourceTitle: String? = null,
     val importBatchId: Long? = null,
     val isDemoData: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val providerCode: String = "",
+    val logoUrl: String = "",
+    val personPhone: String = ""
 )
 
 @Entity(

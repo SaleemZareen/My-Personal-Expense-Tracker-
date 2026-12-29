@@ -5,7 +5,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -17,12 +16,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,9 +32,62 @@ import com.example.ui.theme.*
 import kotlin.math.*
 
 /**
+ * Generates a smooth, closed organic amorphous water-droplet Path (cubic-Bézier spline via
+ * Catmull-Rom conversion) with subtle natural asymmetry and metaball morphing deformation
+ * driven by travel [stretchRatio] and [morphPhase] — never a rigid oval or pill!
+ */
+fun buildOrganicLiquidBlobPath(
+    center: Offset,
+    radiusX: Float,
+    radiusY: Float,
+    stretchRatio: Float = 1f,
+    morphPhase: Float = 0f,
+    verticalAxis: Boolean = false,
+    samples: Int = 20
+): Path {
+    val travelFactor = (stretchRatio - 1f).coerceIn(0f, 0.35f)
+    val rxBase = if (verticalAxis) radiusX / (1f + travelFactor * 0.42f) else radiusX * (1f + travelFactor * 0.85f)
+    val ryBase = if (verticalAxis) radiusY * (1f + travelFactor * 0.85f) else radiusY / (1f + travelFactor * 0.42f)
+
+    // Asymmetric organic amplitude intensifies smoothly while morphing between menu items
+    val organicAmp = 0.055f + (travelFactor * 0.24f).coerceAtMost(0.085f)
+
+    val pts = Array(samples) { i ->
+        val theta = (i.toFloat() / samples) * (2f * PI.toFloat())
+        // Multi-harmonic contour produces a lifelike amorphous liquid droplet with soft lobes
+        val wave2 = 0.42f * sin(2f * theta + morphPhase * 1.15f + 0.6f)
+        val wave3 = 0.38f * cos(3f * theta - morphPhase * 1.45f + 1.1f)
+        val wave4 = 0.20f * sin(4f * theta + morphPhase * 0.85f - 0.4f)
+        // Slight natural top-left fullness / organic gravity settle
+        val settle = 0.025f * sin(theta - 0.55f)
+        val mod = 1f + organicAmp * (wave2 + wave3 + wave4) + settle
+        Offset(
+            x = center.x + cos(theta) * rxBase * mod,
+            y = center.y + sin(theta) * ryBase * mod
+        )
+    }
+
+    // Closed Catmull-Rom spline converted cleanly to cubic Bézier segments
+    val path = Path()
+    path.moveTo(pts[0].x, pts[0].y)
+    val tension = 1f / 6f
+    for (i in 0 until samples) {
+        val p0 = pts[(i - 1 + samples) % samples]
+        val p1 = pts[i]
+        val p2 = pts[(i + 1) % samples]
+        val p3 = pts[(i + 2) % samples]
+
+        val c1 = Offset(p1.x + (p2.x - p0.x) * tension, p1.y + (p2.y - p0.y) * tension)
+        val c2 = Offset(p2.x - (p3.x - p1.x) * tension, p2.y - (p3.y - p1.y) * tension)
+        path.cubicTo(c1.x, c1.y, c2.x, c2.y, p2.x, p2.y)
+    }
+    path.close()
+    return path
+}
+
+/**
  * Computes an authentic 2D tangent-circle metaball / gooey liquid bridge Path
  * connecting two droplets (center1, r1) and (center2, r2) with realistic surface tension.
- * Runs crisply at 60fps on every Android API level (24–37+) with zero blur artifacts.
  */
 fun buildMetaballBridgePath(
     center1: Offset,
@@ -96,7 +149,7 @@ fun buildMetaballBridgePath(
 }
 
 /**
- * Draws a pristine crystal-clear 3D water droplet with zero resting dots or tracking marks behind it.
+ * Draws a 3D liquid glass organic droplet (amorphous metaball blob) with zero resting dots or tracking marks.
  */
 fun DrawScope.drawMetaballDropletField(
     anchorCenters: List<Offset>,
@@ -107,60 +160,24 @@ fun DrawScope.drawMetaballDropletField(
     stretchRatio: Float = 1f,
     verticalAxis: Boolean = false
 ) {
-    val rx = if (verticalAxis) activeRadius / stretchRatio.coerceIn(0.9f, 1.16f) else activeRadius * stretchRatio.coerceIn(0.9f, 1.22f)
-    val ry = if (verticalAxis) activeRadius * stretchRatio.coerceIn(0.9f, 1.22f) else activeRadius / stretchRatio.coerceIn(0.9f, 1.16f)
-
-    // Primary 3D clear-water convex droplet (pure optical glass, no trailing tracks)
-    drawOval(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.56f),
-                Color.White.copy(alpha = 0.08f),
-                Color(0x2CDCE6F4),
-                Color(0x52B4C3D9)
-            ),
-            center = Offset(activeCenter.x - rx * 0.22f, activeCenter.y - ry * 0.28f),
-            radius = max(rx, ry) * 1.32f
-        ),
-        topLeft = Offset(activeCenter.x - rx, activeCenter.y - ry),
-        size = Size(rx * 2f, ry * 2f)
-    )
-    drawOval(
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.68f), Color.Transparent),
-            center = Offset(activeCenter.x + rx * 0.1f, activeCenter.y + ry * 0.56f),
-            radius = rx * 0.65f
-        ),
-        topLeft = Offset(activeCenter.x - rx * 0.55f, activeCenter.y + ry * 0.14f),
-        size = Size(rx * 1.2f, ry * 0.72f)
-    )
-    drawOval(
-        brush = Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.9f), Color.Transparent),
-            startY = activeCenter.y - ry,
-            endY = activeCenter.y - ry * 0.1f
-        ),
-        topLeft = Offset(activeCenter.x - rx * 0.68f, activeCenter.y - ry * 0.86f),
-        size = Size(rx * 1.36f, ry * 0.62f)
-    )
-    drawCircle(
-        color = Color.White.copy(alpha = 0.96f),
-        radius = min(rx, ry) * 0.16f,
-        center = Offset(activeCenter.x - rx * 0.34f, activeCenter.y - ry * 0.36f)
-    )
-    drawOval(
-        brush = Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.96f), Color(0x78A1B2CB))
-        ),
-        topLeft = Offset(activeCenter.x - rx, activeCenter.y - ry),
-        size = Size(rx * 2f, ry * 2f),
-        style = Stroke(width = 1.05.dp.toPx())
+    drawClearWaterLensOverlay(
+        anchorCenters = anchorCenters,
+        activeCenter = activeCenter,
+        lensRadiusX = activeRadius,
+        lensRadiusY = activeRadius,
+        magneticReach = magneticReach,
+        stretchRatio = stretchRatio,
+        verticalAxis = verticalAxis
     )
 }
 
 /**
- * Draws a pristine, crystal-clear 3D WATER SURFACE TENSION dome RIGHT ON TOP of the selected menu item.
- * Zero stationary dew dots, zero bridges, zero trailing tracks — only pure optical surface tension!
+ * Renders the unified **3D Liquid Glass Organic Blob** across the entire app:
+ * - Amorphous organic water-droplet silhouette (smooth cubic-Bézier metaball contour)
+ * - Refractive glassmorphism with crystal-clear translucent center so icons & text stay razor sharp
+ * - Subtle chromatic aberration (delicate cyan & magenta-violet prismatic rim offsets)
+ * - Glossy studio specular edge highlights, internal caustic glow & pinpoint catchlights
+ * - Zero resting dots, zero background tracking marks!
  */
 fun DrawScope.drawClearWaterLensOverlay(
     anchorCenters: List<Offset>,
@@ -171,92 +188,174 @@ fun DrawScope.drawClearWaterLensOverlay(
     stretchRatio: Float = 1f,
     verticalAxis: Boolean = false
 ) {
-    val rx = if (verticalAxis) lensRadiusX / stretchRatio.coerceIn(0.92f, 1.12f)
-    else lensRadiusX * stretchRatio.coerceIn(0.92f, 1.18f)
-    val ry = if (verticalAxis) lensRadiusY * stretchRatio.coerceIn(0.92f, 1.18f)
-    else lensRadiusY / stretchRatio.coerceIn(0.92f, 1.12f)
-    val cornerR = min(rx, ry)
+    val axisCoord = if (verticalAxis) activeCenter.y else activeCenter.x
+    val morphPhase = (axisCoord / 72f) + (stretchRatio - 1f) * 3.8f
 
-    val topLeft = Offset(activeCenter.x - rx, activeCenter.y - ry)
-    val lensSize = Size(rx * 2f, ry * 2f)
+    val blobPath = buildOrganicLiquidBlobPath(
+        center = activeCenter,
+        radiusX = lensRadiusX,
+        radiusY = lensRadiusY,
+        stretchRatio = stretchRatio,
+        morphPhase = morphPhase,
+        verticalAxis = verticalAxis
+    )
 
-    // 1. Crystal-clear water dome volume: transparent center so raised icon & text stay razor sharp,
-    // thickening slightly at the curved meniscus perimeter like real surface tension.
-    drawRoundRect(
+    val maxR = max(lensRadiusX, lensRadiusY)
+    val minR = min(lensRadiusX, lensRadiusY)
+
+    // 1. Soft refractive shadow / caustic pool beneath the organic droplet for floating 3D lift
+    translate(left = 0.8.dp.toPx(), top = 2.6.dp.toPx()) {
+        drawPath(
+            path = blobPath,
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x2843557A), Color(0x145B6E94), Color.Transparent),
+                center = Offset(activeCenter.x, activeCenter.y + lensRadiusY * 0.25f),
+                radius = maxR * 1.18f
+            )
+        )
+    }
+
+    // 2. Subtle chromatic aberration fringes (cyan-blue top-left, soft magenta-violet bottom-right)
+    val caOffset = 1.15.dp.toPx()
+    translate(left = -caOffset, top = -caOffset * 0.55f) {
+        drawPath(
+            path = blobPath,
+            color = Color(0x4200C8FF),
+            style = Stroke(width = 1.25.dp.toPx())
+        )
+    }
+    translate(left = caOffset, top = caOffset * 0.55f) {
+        drawPath(
+            path = blobPath,
+            color = Color(0x38D946EF),
+            style = Stroke(width = 1.25.dp.toPx())
+        )
+    }
+
+    // 3. Crystal-clear translucent refractive glass body (clear center, slightly thicker icy-lavender meniscus rim)
+    drawPath(
+        path = blobPath,
         brush = Brush.radialGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.04f),
-                Color.White.copy(alpha = 0.02f),
-                Color(0x1EE1EAF6),
-                Color(0x3AB8C8DE)
+                Color.White.copy(alpha = 0.08f),
+                Color(0x0EEBF4FF),
+                Color(0x26C9DCF5),
+                Color(0x46B8A8EA)
             ),
-            center = Offset(activeCenter.x, activeCenter.y - ry * 0.08f),
-            radius = max(rx, ry) * 1.05f
-        ),
-        topLeft = topLeft,
-        size = lensSize,
-        cornerRadius = CornerRadius(cornerR, cornerR)
+            center = Offset(activeCenter.x - lensRadiusX * 0.14f, activeCenter.y - lensRadiusY * 0.18f),
+            radius = maxR * 1.12f
+        )
     )
 
-    // 2. Lower internal bright caustic pool (light refracted through convex water onto pure white surface)
-    drawOval(
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.62f), Color.Transparent),
-            center = Offset(activeCenter.x, activeCenter.y + ry * 0.72f),
-            radius = rx * 0.68f
+    // 4. Inside-blob refractive caustics, inner glass depth & upper specular sheen clipped cleanly to organic contour
+    clipPath(blobPath) {
+        // Lower bright refracted caustic pool
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.72f), Color(0x2800D4FF), Color.Transparent),
+                center = Offset(activeCenter.x + lensRadiusX * 0.08f, activeCenter.y + lensRadiusY * 0.68f),
+                radius = maxR * 0.64f
+            ),
+            topLeft = Offset(activeCenter.x - lensRadiusX * 0.68f, activeCenter.y + lensRadiusY * 0.28f),
+            size = Size(lensRadiusX * 1.36f, lensRadiusY * 0.72f)
+        )
+
+        // Subtle cool-cyan refracted edge bounce on the bottom-left interior curve
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x2E7CE8FF), Color.Transparent),
+                center = Offset(activeCenter.x - lensRadiusX * 0.56f, activeCenter.y + lensRadiusY * 0.44f),
+                radius = minR * 0.72f
+            ),
+            topLeft = Offset(activeCenter.x - lensRadiusX * 0.96f, activeCenter.y + lensRadiusY * 0.02f),
+            size = Size(lensRadiusX * 0.9f, lensRadiusY * 0.9f)
+        )
+
+        // Subtle soft purple-magenta glass dispersion bounce on the upper-right interior curve
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x26C084FC), Color.Transparent),
+                center = Offset(activeCenter.x + lensRadiusX * 0.58f, activeCenter.y - lensRadiusY * 0.36f),
+                radius = minR * 0.70f
+            ),
+            topLeft = Offset(activeCenter.x + lensRadiusX * 0.08f, activeCenter.y - lensRadiusY * 0.86f),
+            size = Size(lensRadiusX * 0.92f, lensRadiusY * 0.92f)
+        )
+
+        // Glossy top-left overhead glass reflection sheen band
+        drawOval(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.82f), Color.White.copy(alpha = 0.14f), Color.Transparent),
+                startY = activeCenter.y - lensRadiusY * 0.98f,
+                endY = activeCenter.y - lensRadiusY * 0.08f
+            ),
+            topLeft = Offset(activeCenter.x - lensRadiusX * 0.76f, activeCenter.y - lensRadiusY * 0.94f),
+            size = Size(lensRadiusX * 1.48f, lensRadiusY * 0.78f)
+        )
+
+        // Thick inner white meniscus highlight following the organic blob contour
+        drawPath(
+            path = blobPath,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.98f),
+                    Color.White.copy(alpha = 0.28f),
+                    Color(0x66A5F3FC),
+                    Color.White.copy(alpha = 0.86f)
+                ),
+                start = Offset(activeCenter.x - lensRadiusX, activeCenter.y - lensRadiusY),
+                end = Offset(activeCenter.x + lensRadiusX, activeCenter.y + lensRadiusY)
+            ),
+            style = Stroke(width = 2.6.dp.toPx())
+        )
+    }
+
+    // 5. Crisp outer optical refraction hairline defining glass thickness clearly against light surfaces
+    drawPath(
+        path = blobPath,
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.96f),
+                Color(0x748296B8),
+                Color(0x886E659E),
+                Color(0x665EA8C8)
+            ),
+            start = Offset(activeCenter.x - lensRadiusX, activeCenter.y - lensRadiusY),
+            end = Offset(activeCenter.x + lensRadiusX, activeCenter.y + lensRadiusY)
         ),
-        topLeft = Offset(activeCenter.x - rx * 0.62f, activeCenter.y + ry * 0.42f),
-        size = Size(rx * 1.24f, ry * 0.46f)
+        style = Stroke(width = 1.25.dp.toPx())
     )
 
-    // 3. Clean outer optical refraction hairline giving crisp 3D thickness against pure white
-    drawRoundRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color(0x52C8D4E6), Color(0x6497A9C4), Color(0x7A8396B2))
-        ),
-        topLeft = topLeft,
-        size = lensSize,
-        cornerRadius = CornerRadius(cornerR, cornerR),
-        style = Stroke(width = 1.15.dp.toPx())
-    )
-
-    // 4. Crisp inner white meniscus highlight rim (just inside outer edge)
-    val inset = 1.35.dp.toPx()
-    drawRoundRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.98f), Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.80f))
-        ),
-        topLeft = Offset(topLeft.x + inset, topLeft.y + inset),
-        size = Size((lensSize.width - inset * 2f).coerceAtLeast(1f), (lensSize.height - inset * 2f).coerceAtLeast(1f)),
-        cornerRadius = CornerRadius((cornerR - inset).coerceAtLeast(1f), (cornerR - inset).coerceAtLeast(1f)),
-        style = Stroke(width = 1.3.dp.toPx())
-    )
-
-    // 5. Curved upper-left studio specular crescent arc on the dome surface
+    // 6. Primary curved studio specular highlight arc on the upper-left edge
     drawArc(
         brush = Brush.linearGradient(
-            colors = listOf(Color.White.copy(alpha = 0.96f), Color.White.copy(alpha = 0.0f)),
-            start = Offset(topLeft.x + rx * 0.25f, topLeft.y + 3.dp.toPx()),
-            end = Offset(topLeft.x + rx * 1.45f, topLeft.y + ry * 0.75f)
+            colors = listOf(Color.White.copy(alpha = 0.98f), Color.White.copy(alpha = 0.0f)),
+            start = Offset(activeCenter.x - lensRadiusX * 0.72f, activeCenter.y - lensRadiusY * 0.82f),
+            end = Offset(activeCenter.x + lensRadiusX * 0.42f, activeCenter.y - lensRadiusY * 0.16f)
         ),
-        startAngle = 198f,
-        sweepAngle = 108f,
+        startAngle = 196f,
+        sweepAngle = 104f,
         useCenter = false,
-        topLeft = Offset(topLeft.x + 5.dp.toPx(), topLeft.y + 3.5.dp.toPx()),
-        size = Size((lensSize.width - 10.dp.toPx()).coerceAtLeast(1f), (lensSize.height * 0.56f).coerceAtLeast(1f)),
-        style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round)
+        topLeft = Offset(activeCenter.x - lensRadiusX * 0.76f, activeCenter.y - lensRadiusY * 0.78f),
+        size = Size((lensRadiusX * 1.52f).coerceAtLeast(1f), (lensRadiusY * 0.94f).coerceAtLeast(1f)),
+        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
     )
 
-    // 6. Secondary pinpoint specular catchlight dot
+    // 7. Dual pinpoint specular catchlights mimicking real curved liquid glass
     drawCircle(
-        color = Color.White.copy(alpha = 0.96f),
-        radius = 1.8.dp.toPx(),
-        center = Offset(topLeft.x + rx * 0.36f, topLeft.y + ry * 0.26f)
+        color = Color.White.copy(alpha = 0.98f),
+        radius = 2.0.dp.toPx(),
+        center = Offset(activeCenter.x - lensRadiusX * 0.46f, activeCenter.y - lensRadiusY * 0.44f)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.85f),
+        radius = 1.15.dp.toPx(),
+        center = Offset(activeCenter.x - lensRadiusX * 0.28f, activeCenter.y - lensRadiusY * 0.56f)
     )
 }
 
 /**
- * Pure-white sculpted segmented menu with crystal-clear 3D water droplet selection!
+ * Sculpted segmented menu with the 3D liquid glass organic blob morphing smoothly between options.
  */
 @Composable
 fun GooeySegmentedMenu(
@@ -268,20 +367,20 @@ fun GooeySegmentedMenu(
     if (options.isEmpty()) return
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(stiffness = 240f, dampingRatio = 0.60f),
+        animationSpec = spring(stiffness = 220f, dampingRatio = 0.58f),
         label = "gooeySegPos"
     )
     val speed = abs(selectedIndex.toFloat() - animatedIndex)
-    val stretch = 1f + (speed * 0.18f).coerceAtMost(0.22f)
+    val stretch = 1f + (speed * 0.22f).coerceAtMost(0.28f)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .shadow(10.dp, RoundedCornerShape(24.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
+            .shadow(11.dp, RoundedCornerShape(24.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
             .clip(RoundedCornerShape(24.dp))
-            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F7FB))))
-            .border(1.3.dp, Brush.verticalGradient(listOf(Color.White, PearlRim)), RoundedCornerShape(24.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFFF6F7FB), Color(0xFFECEFF6))))
+            .border(1.3.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFFC5CEE0))), RoundedCornerShape(24.dp))
             .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
         val count = options.size
@@ -289,7 +388,6 @@ fun GooeySegmentedMenu(
         val heightPx = constraints.maxHeight.toFloat()
         val dropY = heightPx / 2f
 
-        // Labels sit inside the pure-white porcelain track
         Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             options.forEachIndexed { idx, label ->
                 val isSelected = idx == selectedIndex
@@ -309,10 +407,10 @@ fun GooeySegmentedMenu(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            color = if (isSelected) GlassPurpleDeep else InkMuted,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) GlassPurpleDeep else Color(0xFF515E75),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             fontSize = 12.sp,
-                            shadow = raisedTextShadow(if (isSelected) 3.5f else 2.2f)
+                            shadow = raisedTextShadow(if (isSelected) 3.5f else 2.0f)
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -321,18 +419,15 @@ fun GooeySegmentedMenu(
             }
         }
 
-        // Clear 3D water surface-tension meniscus lens floating cleanly ON TOP of selected option
+        // 3D liquid glass organic blob morphing cleanly ON TOP of the selected option
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val anchors = (0 until count).map { idx ->
-                Offset(idx * itemWidthPx + itemWidthPx / 2f, dropY)
-            }
             val activeX = animatedIndex * itemWidthPx + itemWidthPx / 2f
             drawClearWaterLensOverlay(
-                anchorCenters = anchors,
+                anchorCenters = emptyList(),
                 activeCenter = Offset(activeX, dropY),
-                lensRadiusX = (itemWidthPx * 0.44f).coerceAtMost(46.dp.toPx()),
-                lensRadiusY = (heightPx * 0.44f).coerceAtMost(19.dp.toPx()),
-                magneticReach = itemWidthPx * 1.15f,
+                lensRadiusX = (itemWidthPx * 0.45f).coerceAtMost(48.dp.toPx()),
+                lensRadiusY = (heightPx * 0.47f).coerceAtMost(21.dp.toPx()),
+                magneticReach = 0f,
                 stretchRatio = stretch,
                 verticalAxis = false
             )

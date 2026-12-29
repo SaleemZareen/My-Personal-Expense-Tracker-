@@ -1065,111 +1065,167 @@ fun SkeuoBottomBar(
         label = "bottomWaterLensPos"
     )
     val velocityApprox = kotlin.math.abs(targetSlot.toFloat() - animatedSlot)
-    val stretchRatio = 1f + (velocityApprox * 0.14f).coerceAtMost(0.18f)
+    val stretchRatio = 1f + (velocityApprox * 0.22f).coerceAtMost(0.28f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        // White sculpted porcelain bottom tray
-        BoxWithConstraints(
+        // Outer grounded 3D plinth rim so the bottom bar stands out crisply against the white canvas
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(74.dp)
-                .shadow(14.dp, RoundedCornerShape(28.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF9FAFC), Color(0xFFF0F3F8))))
-                .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFFDCE1EA))), RoundedCornerShape(28.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            val count = slotCount.coerceAtLeast(1)
-            val slotW = constraints.maxWidth.toFloat() / count
-            val trayH = constraints.maxHeight.toFloat()
-            val centerY = trayH * 0.5f
-
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (slot in 0 until count) {
-                    if (hasCenter && slot == centerSlotIndex) {
-                        Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
-                    } else {
-                        val itemIdx = if (hasCenter && slot > centerSlotIndex) slot - 1 else slot
-                        val item = items[itemIdx]
-                        val active = activeItemIdx == itemIdx
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (active) 1.09f else 0.96f,
-                            animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
-                            label = "navIconBounce"
+                .height(78.dp)
+                .shadow(
+                    elevation = 22.dp,
+                    shape = RoundedCornerShape(30.dp),
+                    ambientColor = Color(0xFF475577),
+                    spotColor = Color(0xFF5B3FA8)
+                )
+                .clip(RoundedCornerShape(30.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFDFE4F0),
+                            Color(0xFFD2DAEA),
+                            Color(0xFFC3CCE0)
                         )
-                        val interactionSource = remember { MutableInteractionSource() }
+                    )
+                )
+                .border(
+                    width = 1.4.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.96f), Color(0xFFA9B4CC))
+                    ),
+                    shape = RoundedCornerShape(30.dp)
+                )
+                .padding(start = 3.dp, end = 3.dp, top = 2.dp, bottom = 5.dp)
+        ) {
+            // Sculpted 3D frosted pearl-lavender floating tray deck
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(27.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFFF6F7FC),
+                                Color(0xFFEAEEF7),
+                                Color(0xFFDFE5F2)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.15.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White, Color(0xFFC7D0E3))
+                        ),
+                        shape = RoundedCornerShape(27.dp)
+                    )
+                    .drawWithContent {
+                        drawContent()
+                        // Subtle ceramic specular crown highlight along the top edge of the bar
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.85f), Color.Transparent),
+                                startY = 0f,
+                                endY = size.height * 0.34f
+                            ),
+                            cornerRadius = CornerRadius(26.dp.toPx(), 26.dp.toPx()),
+                            style = Stroke(width = 1.8.dp.toPx())
+                        )
+                    }
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            ) {
+                val count = slotCount.coerceAtLeast(1)
+                val slotW = constraints.maxWidth.toFloat() / count
+                val trayH = constraints.maxHeight.toFloat()
+                val centerY = trayH * 0.5f
 
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    role = Role.Tab,
-                                    indication = null,
-                                    interactionSource = interactionSource
-                                ) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onSelect(item.id)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.scale(iconScale)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (slot in 0 until count) {
+                        if (hasCenter && slot == centerSlotIndex) {
+                            Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
+                        } else {
+                            val itemIdx = if (hasCenter && slot > centerSlotIndex) slot - 1 else slot
+                            val item = items[itemIdx]
+                            val active = activeItemIdx == itemIdx
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (active) 1.10f else 0.96f,
+                                animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
+                                label = "navIconBounce"
+                            )
+                            val interactionSource = remember { MutableInteractionSource() }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        role = Role.Tab,
+                                        indication = null,
+                                        interactionSource = interactionSource
+                                    ) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        onSelect(item.id)
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Raised3DIcon(
-                                    imageVector = if (active) item.selectedIcon else item.icon,
-                                    contentDescription = item.label,
-                                    tint = if (active) GlassPurpleDeep else InkMuted,
-                                    size = 21.dp,
-                                    depth = if (active) 1.4.dp else 1.0.dp
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = if (active) GlassPurpleDeep else InkMuted,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 10.sp,
-                                        shadow = raisedTextShadow(if (active) 3.2f else 2.0f)
-                                    ),
-                                    maxLines = 1
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.scale(iconScale)
+                                ) {
+                                    Raised3DIcon(
+                                        imageVector = if (active) item.selectedIcon else item.icon,
+                                        contentDescription = item.label,
+                                        tint = if (active) GlassPurpleDeep else Color(0xFF4D5A73),
+                                        size = 22.dp,
+                                        depth = if (active) 1.5.dp else 1.05.dp
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = if (active) GlassPurpleDeep else Color(0xFF4D5A73),
+                                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            fontSize = 10.sp,
+                                            shadow = raisedTextShadow(if (active) 3.4f else 1.9f)
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Crystal-clear 3D water surface-tension dome ONLY when a bottom tab is active (no tracking marks!)
-            if (activeSlotIdx >= 0) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val activeX = animatedSlot * slotW + slotW / 2f
-                    drawClearWaterLensOverlay(
-                        anchorCenters = emptyList(),
-                        activeCenter = Offset(activeX, centerY),
-                        lensRadiusX = (slotW * 0.45f).coerceAtMost(42.dp.toPx()),
-                        lensRadiusY = (trayH * 0.46f).coerceAtMost(28.dp.toPx()),
-                        magneticReach = 0f,
-                        stretchRatio = stretchRatio,
-                        verticalAxis = false
-                    )
+                // 3D liquid glass organic blob morphing across the active bottom tab (zero tracking marks!)
+                if (activeSlotIdx >= 0) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val activeX = animatedSlot * slotW + slotW / 2f
+                        drawClearWaterLensOverlay(
+                            anchorCenters = emptyList(),
+                            activeCenter = Offset(activeX, centerY),
+                            lensRadiusX = (slotW * 0.46f).coerceAtMost(44.dp.toPx()),
+                            lensRadiusY = (trayH * 0.48f).coerceAtMost(30.dp.toPx()),
+                            magneticReach = 0f,
+                            stretchRatio = stretchRatio,
+                            verticalAxis = false
+                        )
+                    }
                 }
             }
         }
 
-        // Larger 3D raised center Add Transaction button sitting proud on top of the tray
+        // Prominent 3D glossy floating center Add Transaction button sitting proud above the dock
         if (hasCenter) {
             val interactionSource = remember { MutableInteractionSource() }
             val pressed by interactionSource.collectIsPressedAsState()
@@ -1181,46 +1237,46 @@ fun SkeuoBottomBar(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = (-12).dp)
-                    .size(66.dp)
+                    .offset(y = (-14).dp)
+                    .size(68.dp)
                     .scale(btnScale)
                     .shadow(
-                        elevation = if (pressed) 5.dp else 16.dp,
+                        elevation = if (pressed) 6.dp else 18.dp,
                         shape = CircleShape,
-                        ambientColor = ShadowAmbient,
+                        ambientColor = Color(0xFF3E247E),
                         spotColor = ShadowPurpleGlow
                     )
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(Color.White, Color(0xFFF6F8FC), Color(0xFFE7ECF5)),
-                            center = Offset(34f, 24f),
-                            radius = 125f
+                            colors = listOf(OrbPurpleLight, GlassPurpleCore, OrbPurpleDeep),
+                            center = Offset(30f, 22f),
+                            radius = 120f
                         )
                     )
                     .border(
-                        width = 2.dp,
-                        brush = Brush.verticalGradient(listOf(Color.White, GlassPurpleCore.copy(alpha = 0.42f))),
+                        width = 2.4.dp,
+                        brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.98f), Color(0xFFC5B4FA))),
                         shape = CircleShape
                     )
                     .drawWithContent {
                         drawContent()
-                        // Subtle clear water dome glint across top of raised "+" orb
+                        // Subtle liquid glass dome glint across the top of the raised "+" orb
                         drawArc(
                             brush = Brush.linearGradient(
-                                listOf(Color.White.copy(alpha = 0.96f), Color.Transparent)
+                                listOf(Color.White.copy(alpha = 0.95f), Color.Transparent)
                             ),
-                            startAngle = 200f,
-                            sweepAngle = 105f,
+                            startAngle = 198f,
+                            sweepAngle = 108f,
                             useCenter = false,
                             topLeft = Offset(9.dp.toPx(), 6.dp.toPx()),
                             size = Size(size.width - 18.dp.toPx(), size.height * 0.46f),
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                            style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round)
                         )
                     }
                     .clickable(
                         interactionSource = interactionSource,
-                        indication = ripple(bounded = true, color = GlassPurpleCore.copy(alpha = 0.16f)),
+                        indication = ripple(bounded = true, color = Color.White.copy(alpha = 0.25f)),
                         role = Role.Button
                     ) {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1232,8 +1288,8 @@ fun SkeuoBottomBar(
                 Raised3DIcon(
                     imageVector = centerActionIcon!!,
                     contentDescription = centerActionDescription,
-                    tint = GlassPurpleDeep,
-                    size = 31.dp,
+                    tint = Color.White,
+                    size = 33.dp,
                     depth = 1.6.dp
                 )
             }
@@ -1265,7 +1321,7 @@ fun SkeuoNavRail(
         animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
         label = "railWaterLensPos"
     )
-    val stretchRatio = 1f + (kotlin.math.abs(targetIdx.toFloat() - animatedIndex) * 0.14f).coerceAtMost(0.18f)
+    val stretchRatio = 1f + (kotlin.math.abs(targetIdx.toFloat() - animatedIndex) * 0.22f).coerceAtMost(0.28f)
 
     Column(
         modifier = modifier

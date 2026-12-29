@@ -119,7 +119,7 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         scrimColor = Color(0x331E293B),
-        gesturesEnabled = true,
+        gesturesEnabled = !settings.drawerPinned,
         drawerContent = {
             AppDrawerContent(
                 settings = settings,
@@ -180,7 +180,7 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
                     }
                 }
             ) { innerPadding ->
-                val freezeDashboardHeader = settings.drawerPinned && selectedTab == MainTab.HOME
+                val freezeDashboardHeader = settings.drawerPinned
                 val pinnedStartPad = if (settings.drawerPinned) 6.dp else 14.dp
                 Column(
                     modifier = Modifier
@@ -259,6 +259,7 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
                                         vm = vm,
                                         onOpenTransactionDetail = { detailTx = it },
                                         onOpenDrawer = { scope.launch { drawerState.open() } },
+                                        showMenuButton = !freezeDashboardHeader,
                                         contentStartPadding = if (settings.drawerPinned) 6.dp else 16.dp,
                                         modifier = contentMod
                                     )

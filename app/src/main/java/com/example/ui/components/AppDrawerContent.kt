@@ -61,6 +61,9 @@ private fun buildDrawerItems(
     onShare: () -> Unit
 ): List<DrawerNavItem> = remember(settings.travelModeEnabled, unreadAlertsCount) {
     listOf(
+        DrawerNavItem("tab_${MainTab.HOME.id}", "Home", Icons.Rounded.Home, GlassPurpleDeep) {
+            onNavigateTab(MainTab.HOME); onCloseDrawer()
+        },
         DrawerNavItem("tab_${MainTab.ACCOUNTS.id}", "Accounts", Icons.Rounded.AccountBalance, OrbBlueCore) {
             onNavigateTab(MainTab.ACCOUNTS); onCloseDrawer()
         },
@@ -178,10 +181,17 @@ fun AppDrawerContent(
         animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
         label = "drawerWaterLensPos"
     )
-    val stretchRatio = 1f + (abs(targetIdx.toFloat() - animatedIndex) * 0.14f).coerceAtMost(0.18f)
+    val stretchRatio = 1f + (abs(targetIdx.toFloat() - animatedIndex) * 0.22f).coerceAtMost(0.28f)
 
     val rowHeight = 52.dp
     val density = LocalDensity.current
+    val drawerScrollState = rememberScrollState()
+
+    LaunchedEffect(isClosed) {
+        if (isClosed) {
+            drawerScrollState.scrollTo(0)
+        }
+    }
 
     ModalDrawerSheet(
         modifier = modifier
@@ -202,7 +212,6 @@ fun AppDrawerContent(
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(
@@ -239,6 +248,13 @@ fun AppDrawerContent(
                     )
                 }
             }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(drawerScrollState)
+            ) {
 
             // Profile Header Card (matches PDF p.1 in pure white porcelain)
             MilkyCard(
@@ -394,6 +410,7 @@ fun AppDrawerContent(
                         .padding(vertical = 4.dp)
                 )
             }
+            }
         }
         }
     }
@@ -465,7 +482,7 @@ fun PinnedSideNavBar(
         animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
         label = "pinnedRailWaterLensPos"
     )
-    val stretchRatio = 1f + (abs(targetIdx.toFloat() - animatedIndex) * 0.14f).coerceAtMost(0.18f)
+    val stretchRatio = 1f + (abs(targetIdx.toFloat() - animatedIndex) * 0.22f).coerceAtMost(0.28f)
 
     val slotH = 48.dp
     val density = LocalDensity.current

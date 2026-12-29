@@ -93,6 +93,19 @@ class FinanceUiAuditTest {
         assert(composeRule.onAllNodesWithTag("pinned_expand_button").fetchSemanticsNodes().isEmpty())
         assert(composeRule.onAllNodesWithContentDescription("Open menu").fetchSemanticsNodes().size == 1)
         composeRule.onNodeWithText("My Finance Manager").assertIsDisplayed()
+
+        // Navigating via pinned sidebar must keep the frozen header locked on top (no duplicate menu button)
+        composeRule.onNodeWithTag("pinned_item_accounts").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("My Finance Manager").assertIsDisplayed()
+        assert(composeRule.onAllNodesWithContentDescription("Open menu").fetchSemanticsNodes().size == 1)
+
+        // Pressing Home from the pinned sidebar returns to Dashboard right underneath the frozen header
+        composeRule.onNodeWithTag("pinned_item_home").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("My Finance Manager").assertIsDisplayed()
+        assert(composeRule.onAllNodesWithContentDescription("Open menu").fetchSemanticsNodes().size == 1)
+
         composeRule.onNodeWithTag("pinned_unpin_button").performClick()
         composeRule.waitForIdle()
         assert(composeRule.onAllNodesWithTag("pinned_unpin_button").fetchSemanticsNodes().isEmpty())

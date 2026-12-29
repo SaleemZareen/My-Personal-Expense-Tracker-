@@ -63,9 +63,12 @@ fun BackupRestoreScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         item {
             SubScreenHeader(
                 title = "Backup & Restore",
-                subtitle = "100% private local database control",
+                subtitle = "Local snapshots & optional encrypted Google Drive backup",
                 onBack = { vm.navigateBackFromMore() }
             )
+        }
+        item {
+            GoogleBackupSettingsSection(vm = vm)
         }
         item {
             MilkyCard(cornerRadius = 22.dp) {
@@ -186,6 +189,10 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     dismissButton = { SkeuoButton("Cancel", { showProfileDialog = false }) }
                 )
             }
+        }
+
+        item {
+            GoogleBackupSettingsSection(vm = vm)
         }
 
         item {

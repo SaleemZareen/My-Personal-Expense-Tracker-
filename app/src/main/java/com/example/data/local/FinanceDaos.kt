@@ -376,6 +376,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders ORDER BY isCompleted ASC, dateMillis ASC, id DESC")
     fun observeAll(): Flow<List<ReminderEntity>>
 
+    @Query("SELECT * FROM reminders")
+    suspend fun getAll(): List<ReminderEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(reminder: ReminderEntity): Long
 
@@ -394,6 +397,9 @@ interface EventDao {
     @Query("SELECT * FROM events ORDER BY isArchived ASC, startDateMillis DESC, id DESC")
     fun observeAll(): Flow<List<EventEntity>>
 
+    @Query("SELECT * FROM events")
+    suspend fun getAll(): List<EventEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(event: EventEntity): Long
 
@@ -411,6 +417,9 @@ interface EventDao {
 interface InvestmentDao {
     @Query("SELECT * FROM investments ORDER BY updatedAt DESC, id DESC")
     fun observeAll(): Flow<List<InvestmentEntity>>
+
+    @Query("SELECT * FROM investments")
+    suspend fun getAll(): List<InvestmentEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(investment: InvestmentEntity): Long
