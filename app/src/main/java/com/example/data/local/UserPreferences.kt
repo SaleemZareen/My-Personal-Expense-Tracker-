@@ -3,6 +3,8 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import android.util.Base64
@@ -25,7 +27,17 @@ data class UserSettings(
     val hideBalances: Boolean = false,
     val pinHash: String = "",
     val hasSeededDefaults: Boolean = false,
-    val lastBackupAt: String = ""
+    val lastBackupAt: String = "",
+    val profileName: String = "",
+    val profileEmail: String = "",
+    val financialYearStartMonth: Int = 1, // 1 = Jan .. 12 = Dec
+    val countryCode: String = "PK",
+    val decimalPlaces: Int = 0,
+    val travelModeEnabled: Boolean = false,
+    val travelCurrencyCode: String = "USD",
+    val travelCurrencySymbol: String = "$",
+    val travelExchangeRate: Double = 278.0,
+    val travelLocation: String = ""
 )
 
 class UserPreferences(private val context: Context) {
@@ -40,6 +52,16 @@ class UserPreferences(private val context: Context) {
         val PIN_HASH = stringPreferencesKey("pin_hash")
         val SEEDED_DEFAULTS = booleanPreferencesKey("seeded_defaults")
         val LAST_BACKUP = stringPreferencesKey("last_backup")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val PROFILE_EMAIL = stringPreferencesKey("profile_email")
+        val FY_START_MONTH = intPreferencesKey("fy_start_month")
+        val COUNTRY_CODE = stringPreferencesKey("country_code")
+        val DECIMAL_PLACES = intPreferencesKey("decimal_places")
+        val TRAVEL_MODE_ENABLED = booleanPreferencesKey("travel_mode_enabled")
+        val TRAVEL_CURRENCY_CODE = stringPreferencesKey("travel_currency_code")
+        val TRAVEL_CURRENCY_SYMBOL = stringPreferencesKey("travel_currency_symbol")
+        val TRAVEL_EXCHANGE_RATE = doublePreferencesKey("travel_exchange_rate")
+        val TRAVEL_LOCATION = stringPreferencesKey("travel_location")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -53,7 +75,17 @@ class UserPreferences(private val context: Context) {
             hideBalances = prefs[Keys.HIDE_BALANCES] ?: false,
             pinHash = prefs[Keys.PIN_HASH] ?: "",
             hasSeededDefaults = prefs[Keys.SEEDED_DEFAULTS] ?: false,
-            lastBackupAt = prefs[Keys.LAST_BACKUP] ?: ""
+            lastBackupAt = prefs[Keys.LAST_BACKUP] ?: "",
+            profileName = prefs[Keys.PROFILE_NAME] ?: "",
+            profileEmail = prefs[Keys.PROFILE_EMAIL] ?: "",
+            financialYearStartMonth = prefs[Keys.FY_START_MONTH] ?: 1,
+            countryCode = prefs[Keys.COUNTRY_CODE] ?: "PK",
+            decimalPlaces = (prefs[Keys.DECIMAL_PLACES] ?: 0).coerceIn(0, 2),
+            travelModeEnabled = prefs[Keys.TRAVEL_MODE_ENABLED] ?: false,
+            travelCurrencyCode = prefs[Keys.TRAVEL_CURRENCY_CODE] ?: "USD",
+            travelCurrencySymbol = prefs[Keys.TRAVEL_CURRENCY_SYMBOL] ?: "$",
+            travelExchangeRate = prefs[Keys.TRAVEL_EXCHANGE_RATE] ?: 278.0,
+            travelLocation = prefs[Keys.TRAVEL_LOCATION] ?: ""
         )
     }
 
@@ -96,6 +128,41 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setLastBackupAt(text: String) {
         context.settingsDataStore.edit { it[Keys.LAST_BACKUP] = text }
+    }
+
+    suspend fun setProfile(name: String, email: String) {
+        context.settingsDataStore.edit {
+            it[Keys.PROFILE_NAME] = name.trim()
+            it[Keys.PROFILE_EMAIL] = email.trim()
+        }
+    }
+
+    suspend fun setFinancialYearStartMonth(month: Int) {
+        context.settingsDataStore.edit { it[Keys.FY_START_MONTH] = month.coerceIn(1, 12) }
+    }
+
+    suspend fun setCountryCode(code: String) {
+        context.settingsDataStore.edit { it[Keys.COUNTRY_CODE] = code }
+    }
+
+    suspend fun setDecimalPlaces(places: Int) {
+        context.settingsDataStore.edit { it[Keys.DECIMAL_PLACES] = places.coerceIn(0, 2) }
+    }
+
+    suspend fun setTravelMode(
+        enabled: Boolean,
+        currencyCode: String,
+        currencySymbol: String,
+        exchangeRate: Double,
+        location: String
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.TRAVEL_MODE_ENABLED] = enabled
+            it[Keys.TRAVEL_CURRENCY_CODE] = currencyCode
+            it[Keys.TRAVEL_CURRENCY_SYMBOL] = currencySymbol
+            it[Keys.TRAVEL_EXCHANGE_RATE] = exchangeRate.coerceAtLeast(0.0001)
+            it[Keys.TRAVEL_LOCATION] = location.trim()
+        }
     }
 
     fun verifyPin(pin: String, storedHash: String): Boolean {

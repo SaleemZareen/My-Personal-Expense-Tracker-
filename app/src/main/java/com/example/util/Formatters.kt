@@ -12,9 +12,11 @@ import kotlin.math.round
 enum class PeriodFilter(val label: String) {
     TODAY("Today"),
     THIS_WEEK("This Week"),
-    THIS_MONTH("This Month"),
+    THIS_MONTH("Monthly"),
     LAST_MONTH("Last Month"),
-    THIS_YEAR("This Year"),
+    QUARTERLY("Quarterly"),
+    HALF_YEARLY("Half Yearly"),
+    THIS_YEAR("Yearly"),
     LAST_YEAR("Last Year"),
     ALL_TIME("All Time"),
     CUSTOM("Custom")
@@ -176,6 +178,30 @@ object Formatters {
                 val e = endOfDay(eCal)
                 DateRange(s, e)
             }
+            PeriodFilter.QUARTERLY -> {
+                val qStartMonth = (cal.get(Calendar.MONTH) / 3) * 3
+                val sCal = cal.clone() as Calendar
+                sCal.set(Calendar.MONTH, qStartMonth)
+                sCal.set(Calendar.DAY_OF_MONTH, 1)
+                val s = startOfDay(sCal)
+                val eCal = sCal.clone() as Calendar
+                eCal.add(Calendar.MONTH, 2)
+                eCal.set(Calendar.DAY_OF_MONTH, eCal.getActualMaximum(Calendar.DAY_OF_MONTH))
+                val e = endOfDay(eCal)
+                DateRange(s, e)
+            }
+            PeriodFilter.HALF_YEARLY -> {
+                val hStartMonth = if (cal.get(Calendar.MONTH) < 6) Calendar.JANUARY else Calendar.JULY
+                val sCal = cal.clone() as Calendar
+                sCal.set(Calendar.MONTH, hStartMonth)
+                sCal.set(Calendar.DAY_OF_MONTH, 1)
+                val s = startOfDay(sCal)
+                val eCal = sCal.clone() as Calendar
+                eCal.add(Calendar.MONTH, 5)
+                eCal.set(Calendar.DAY_OF_MONTH, eCal.getActualMaximum(Calendar.DAY_OF_MONTH))
+                val e = endOfDay(eCal)
+                DateRange(s, e)
+            }
             PeriodFilter.THIS_YEAR -> {
                 val sCal = cal.clone() as Calendar
                 sCal.set(Calendar.MONTH, Calendar.JANUARY)
@@ -205,6 +231,26 @@ object Formatters {
                 customEnd ?: endOfDay(cal.clone() as Calendar)
             )
         }
+    }
+
+    fun monthDateRange(year: Int, monthZeroBased: Int): DateRange {
+        val sCal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, monthZeroBased)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val eCal = (sCal.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }
+        return DateRange(sCal.timeInMillis, eCal.timeInMillis)
     }
 
     fun startOfCurrentMonth(): Long = periodDateRange(PeriodFilter.THIS_MONTH).startMillis

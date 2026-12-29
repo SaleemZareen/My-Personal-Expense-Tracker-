@@ -48,9 +48,15 @@ fun MoreHubScreen(
         Triple(MoreRoute.DEBTS, Icons.Rounded.Handshake, "Borrowed & lent balances"),
         Triple(MoreRoute.RECURRING, Icons.Rounded.Repeat, "Scheduled bills & salary"),
         Triple(MoreRoute.CONTACTS, Icons.Rounded.People, "People linked to debts"),
+        Triple(MoreRoute.REMINDERS, Icons.Rounded.Alarm, "Monthly calendar & bill alerts"),
+        Triple(MoreRoute.EVENTS, Icons.Rounded.Event, "Trips, weddings & projects"),
+        Triple(MoreRoute.INVESTMENTS, Icons.Rounded.TrendingUp, "Stocks, gold & portfolio P/L"),
+        Triple(MoreRoute.TRAVEL_MODE, Icons.Rounded.FlightTakeoff, "Foreign currency & FX rate"),
+        Triple(MoreRoute.NOTIFICATIONS, Icons.Rounded.Notifications, "Upcoming bills & budget alerts"),
         Triple(MoreRoute.MIGRATION, Icons.Rounded.UploadFile, "Hysab Kytab XLSX/CSV import"),
         Triple(MoreRoute.BACKUP, Icons.Rounded.Security, "JSON, encrypted & CSV backup"),
-        Triple(MoreRoute.SETTINGS, Icons.Rounded.Settings, "PKR currency, lock & demo")
+        Triple(MoreRoute.SETTINGS, Icons.Rounded.Settings, "PKR currency, lock & demo"),
+        Triple(MoreRoute.ABOUT, Icons.Rounded.Info, "App guide, share & privacy")
     )
 
     LazyColumn(
@@ -135,9 +141,14 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     var selectedType by remember { mutableStateOf(CategoryType.EXPENSE) }
     var editing by remember { mutableStateOf<CategoryEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var creatingParent by remember { mutableStateOf<CategoryEntity?>(null) }
+    val expandedIds = remember { mutableStateListOf<Long>() }
 
-    val filtered = remember(categories, selectedType) {
-        categories.filter { it.type == selectedType }
+    val topLevel = remember(categories, selectedType) {
+        categories.filter { it.type == selectedType && it.parentId == null }
+    }
+    val subByParent = remember(categories, selectedType) {
+        categories.filter { it.type == selectedType && it.parentId != null }.groupBy { it.parentId }
     }
 
     LazyColumn(
@@ -147,11 +158,11 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     ) {
         item {
             SubScreenHeader(
-                title = "Categories",
-                subtitle = "${categories.size} total • Income & Expense",
+                title = "Manage Categories",
+                subtitle = "${topLevel.size} ${selectedType.lowercase()} categories • ${categories.count { it.type == selectedType && it.parentId != null }} subcategories",
                 onBack = { vm.navigateBackFromMore() },
                 trailing = {
-                    LiquidGlassButton("Add", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true })
+                    LiquidGlassButton("Add", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creatingParent = null; creating = true })
                 }
             )
         }
@@ -162,7 +173,9 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                 onSelect = { idx -> selectedType = if (idx == 0) CategoryType.EXPENSE else CategoryType.INCOME }
             )
         }
-        items(filtered, key = { it.id }) { cat ->
+        items(topLevel, key = { it.id }) { cat ->
+            val children = subByParent[cat.id].orEmpty()
+            val isExpanded = expandedIds.contains(cat.id)
             val spent = transactions.filter {
                 it.categoryId == cat.id &&
                     it.type != TransactionType.TRANSFER &&
@@ -171,7 +184,12 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                         (cat.type == CategoryType.EXPENSE && (it.type == TransactionType.EXPENSE || it.type == TransactionType.REFUND)))
             }.sumOf { if (it.type == TransactionType.REFUND) -it.amount else it.amount }.coerceAtLeast(0.0)
             val accent = CategoryIcons.colorFromHex(cat.colorHex)
-            MilkyCard(cornerRadius = 18.dp, onClick = { editing = cat }) {
+            MilkyCard(
+                cornerRadius = 18.dp,
+                onClick = {
+                    if (isExpanded) expandedIds.remove(cat.id) else expandedIds.add(cat.id)
+                }
+            ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val orbLight = if (cat.type == CategoryType.INCOME) OrbPurpleLight else OrbBlueLight
                     val orbCore = if (cat.type == CategoryType.INCOME) OrbPurpleCore else OrbBlueCore
@@ -189,34 +207,145 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(cat.name, style = MaterialTheme.typography.titleMedium)
-                            if (cat.isArchived) SkeuoBadge("Archived", InkMuted, SoftWell)
+                            if (cat.isArchived) SkeuoBadge("Hidden", InkMuted, SoftWell)
                         }
                         Text(
-                            if (cat.monthlyBudget > 0) "Budget: ${Formatters.formatCompactAmount(cat.monthlyBudget, settings.currencySymbol)}" else "No monthly budget set",
-                            style = MaterialTheme.typography.bodySmall
+                            buildString {
+                                if (children.isNotEmpty()) append("${children.size} subcategories")
+                                else append("Tap to add subcategories")
+                                if (spent > 0) append(" • ${Formatters.formatCompactAmount(spent, settings.currencySymbol)}")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary
                         )
                     }
-                    AmountText(Formatters.formatCompactAmount(spent, settings.currencySymbol), color = accent, fontSize = 14.sp)
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Expand subcategories",
+                        tint = InkMuted
+                    )
+                    IconButton(
+                        onClick = { vm.toggleArchiveCategory(cat) },
+                        modifier = Modifier.testTag("cat_eye_${cat.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (cat.isArchived) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (cat.isArchived) "Show category" else "Hide category",
+                            tint = if (cat.isArchived) InkMuted else GlassPurpleCore
+                        )
+                    }
+                }
+
+                if (isExpanded) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = PearlBorderSubtle)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (children.isEmpty()) {
+                        Text(
+                            "No subcategories yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            children.forEach { sub ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF6F8FC))
+                                        .border(1.dp, Color(0xFFE3E8F2), RoundedCornerShape(12.dp))
+                                        .clickable { editing = sub }
+                                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.SubdirectoryArrowRight,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        sub.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (sub.isArchived) InkMuted else InkPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { vm.toggleArchiveCategory(sub) },
+                                        modifier = Modifier.testTag("cat_eye_${sub.id}")
+                                    ) {
+                                        Icon(
+                                            if (sub.isArchived) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = if (sub.isArchived) "Show subcategory" else "Hide subcategory",
+                                            tint = if (sub.isArchived) InkMuted else accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkeuoButton(
+                            text = "+ Subcategory",
+                            tint = GlassPurpleCore,
+                            height = 38.dp,
+                            onClick = {
+                                creatingParent = cat
+                                creating = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SkeuoButton(
+                            text = "Edit",
+                            tint = InkSecondary,
+                            height = 38.dp,
+                            onClick = { editing = cat },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
+        }
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            LiquidGlassButton(
+                text = "ADD CATEGORY",
+                icon = Icons.Rounded.Add,
+                onClick = { creatingParent = null; creating = true },
+                modifier = Modifier.fillMaxWidth().testTag("add_category_bottom_button")
+            )
         }
     }
 
     if (creating || editing != null) {
-        var name by remember(editing) { mutableStateOf(editing?.name.orEmpty()) }
-        var iconKey by remember(editing) { mutableStateOf(editing?.iconKey ?: "category") }
-        var colorHex by remember(editing) { mutableStateOf(editing?.colorHex ?: "#7C3AED") }
+        var name by remember(editing, creatingParent) { mutableStateOf(editing?.name.orEmpty()) }
+        var iconKey by remember(editing, creatingParent) { mutableStateOf(editing?.iconKey ?: creatingParent?.iconKey ?: "category") }
+        var colorHex by remember(editing, creatingParent) { mutableStateOf(editing?.colorHex ?: creatingParent?.colorHex ?: "#5E569E") }
         var budgetTxt by remember(editing) { mutableStateOf(editing?.monthlyBudget?.let { if (it == 0.0) "" else it.toString() } ?: "") }
 
         AlertDialog(
-            onDismissRequest = { creating = false; editing = null },
+            onDismissRequest = { creating = false; editing = null; creatingParent = null },
             containerColor = MilkyWhite,
             shape = RoundedCornerShape(24.dp),
-            title = { Text(if (editing == null) "New Category" else "Edit Category") },
+            title = {
+                Text(
+                    when {
+                        editing != null -> "Edit ${if (editing!!.parentId != null) "Subcategory" else "Category"}"
+                        creatingParent != null -> "New Subcategory (${creatingParent!!.name})"
+                        else -> "New Category"
+                    }
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkeuoTextField(name, { name = it }, "Category Name")
-                    SkeuoTextField(budgetTxt, { budgetTxt = it }, "Monthly Budget (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(name, { name = it }, if (creatingParent != null) "Subcategory Name" else "Category Name")
+                    if (creatingParent == null && editing?.parentId == null) {
+                        SkeuoTextField(budgetTxt, { budgetTxt = it }, "Monthly Budget (Optional)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    }
                     Text("Icon", style = MaterialTheme.typography.labelSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(CategoryIcons.options) { (key, vec) ->
@@ -240,7 +369,7 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     }
                     if (editing != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SkeuoButton(if (editing!!.isArchived) "Restore" else "Archive", { vm.toggleArchiveCategory(editing!!); editing = null }, modifier = Modifier.weight(1f))
+                            SkeuoButton(if (editing!!.isArchived) "Show" else "Hide", { vm.toggleArchiveCategory(editing!!); editing = null }, modifier = Modifier.weight(1f))
                             SkeuoButton("Delete", { vm.deleteCategory(editing!!); editing = null }, tint = ExpenseRed, modifier = Modifier.weight(1f))
                         }
                     }
@@ -253,18 +382,20 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                             CategoryEntity(
                                 id = editing?.id ?: 0L,
                                 name = name.trim(),
-                                type = editing?.type ?: selectedType,
+                                parentId = editing?.parentId ?: creatingParent?.id,
+                                type = editing?.type ?: creatingParent?.type ?: selectedType,
                                 iconKey = iconKey,
                                 colorHex = colorHex,
                                 monthlyBudget = budgetTxt.toDoubleOrNull() ?: 0.0,
                                 isArchived = editing?.isArchived ?: false
                             )
                         )
-                        creating = false; editing = null
+                        creatingParent?.id?.let { if (!expandedIds.contains(it)) expandedIds.add(it) }
+                        creating = false; editing = null; creatingParent = null
                     }
                 })
             },
-            dismissButton = { SkeuoButton("Cancel", { creating = false; editing = null }) }
+            dismissButton = { SkeuoButton("Cancel", { creating = false; editing = null; creatingParent = null }) }
         )
     }
 }
@@ -411,8 +542,41 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                 title = "Savings Goals",
                 subtitle = "${goals.size} goal(s) tracked",
                 onBack = { vm.navigateBackFromMore() },
-                trailing = { LiquidGlassButton("Add", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true }) }
+                trailing = { LiquidGlassButton("CREATE", icon = Icons.Rounded.Add, height = 40.dp, onClick = { creating = true }) }
             )
+        }
+        item {
+            val totalSaved = goals.sumOf { it.currentAmount }
+            val totalTarget = goals.sumOf { it.targetAmount }
+            val remaining = (totalTarget - totalSaved).coerceAtLeast(0.0)
+            val pct = if (totalTarget > 0) (totalSaved / totalTarget).toFloat().coerceIn(0f, 1f) else 0f
+            MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true) {
+                Text("Total Savings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    AmountText(
+                        Formatters.formatAmount(totalSaved, sym, fmt, showDecimals = false),
+                        color = IncomeGreen,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        " / ${Formatters.formatAmount(totalTarget, sym, fmt, showDecimals = false)}",
+                        fontFamily = NumericFontFamily,
+                        fontSize = 13.sp,
+                        color = InkSecondary,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Remaining Amount: ${Formatters.formatAmount(remaining, sym, fmt, showDecimals = false)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                SkeuoProgressBar(pct, colorStart = Color(0xFFECEFF6), colorEnd = GlassPurpleCore, height = 12.dp)
+            }
         }
         if (goals.isEmpty()) {
             item {

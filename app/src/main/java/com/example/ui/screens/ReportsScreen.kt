@@ -13,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +67,8 @@ fun ReportsScreen(
 
     var reportType by remember { mutableStateOf(ReportType.CASH_FLOW) }
     var filterAccountId by remember { mutableStateOf<Long?>(null) }
+    var showIntervalDialog by remember { mutableStateOf(false) }
+    var breakdownMode by remember { mutableIntStateOf(0) } // 0 = Expense, 1 = Income
 
     val range = remember(selectedPeriod, customStart, customEnd) {
         Formatters.periodDateRange(selectedPeriod, customStart, customEnd)
@@ -173,11 +177,57 @@ fun ReportsScreen(
             }
         }
 
-        // Period & Account filter strip
+        // Period & Choose Interval dialog trigger (PDF p.20)
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(PeriodFilter.THIS_MONTH, PeriodFilter.LAST_MONTH, PeriodFilter.THIS_YEAR, PeriodFilter.LAST_YEAR, PeriodFilter.ALL_TIME)) { p ->
-                    SkeuoChip(p.label, selectedPeriod == p, { vm.setPeriod(p) })
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(PeriodFilter.THIS_MONTH, PeriodFilter.QUARTERLY, PeriodFilter.HALF_YEARLY, PeriodFilter.THIS_YEAR, PeriodFilter.ALL_TIME)) { p ->
+                        SkeuoChip(p.label, selectedPeriod == p, { vm.setPeriod(p) })
+                    }
+                }
+                SkeuoIconButton(
+                    icon = Icons.Rounded.DateRange,
+                    contentDescription = "Choose Interval",
+                    onClick = { showIntervalDialog = true },
+                    modifier = Modifier.testTag("choose_interval_button")
+                )
+            }
+        }
+
+        // Horizontal Income vs Expense (In / Out) comparison bar card (PDF p.11)
+        item {
+            val maxVal = maxOf(incomeTotal, expenseTotal, 1.0)
+            MilkyCard(cornerRadius = 22.dp) {
+                Text("Income vs Expense", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Out", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ExpenseRed, modifier = Modifier.width(30.dp))
+                    Box(modifier = Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFFF3F5FA))) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth((expenseTotal / maxVal).toFloat().coerceIn(0f, 1f))
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(ExpenseRed.copy(alpha = 0.78f))
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(Formatters.formatCompactAmount(expenseTotal, sym), fontFamily = NumericFontFamily, fontSize = 11.sp, color = ExpenseRed, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("In", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = IncomeGreen, modifier = Modifier.width(30.dp))
+                    Box(modifier = Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFFF3F5FA))) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth((incomeTotal / maxVal).toFloat().coerceIn(0f, 1f))
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(IncomeGreen.copy(alpha = 0.78f))
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(Formatters.formatCompactAmount(incomeTotal, sym), fontFamily = NumericFontFamily, fontSize = 11.sp, color = IncomeGreen, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -239,18 +289,59 @@ fun ReportsScreen(
             }
 
             ReportType.CATEGORY -> {
+                val targetType = if (breakdownMode == 0) TransactionType.EXPENSE else TransactionType.INCOME
+                val palette = CategoryIcons.colorPalette.map { CategoryIcons.colorFromHex(it) }
+                val slices = periodTxs.filter { it.type == targetType }
+                    .groupBy { it.categoryId }
+                    .map { (catId, list) ->
+                        val cat = catId?.let { catMap[it] }
+                        Triple(cat?.name ?: "Uncategorized", list.sumOf { it.amount }, cat)
+                    }
+                    .sortedByDescending { it.second }
+                val chartSlices = slices.mapIndexed { idx, (name, amt, cat) ->
+                    CategorySliceDatum(
+                        categoryName = name,
+                        amount = amt,
+                        color = cat?.colorHex?.let { CategoryIcons.colorFromHex(it) } ?: palette[idx % palette.size]
+                    )
+                }
+                item {
+                    GooeySegmentedMenu(
+                        options = listOf("Expense", "Income"),
+                        selectedIndex = breakdownMode,
+                        onSelect = { breakdownMode = it }
+                    )
+                }
                 item {
                     MilkyCard(cornerRadius = 22.dp) {
-                        Text("Category Breakdown", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (breakdownMode == 0) "Expenses Breakdown" else "Income Breakdown",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
-                        CategoryDonutChart(summary.categorySlices, sym, fmt)
+                        CategoryDonutChart(chartSlices, sym, fmt)
                     }
                 }
-                items(summary.categorySlices) { s ->
+                items(slices) { (name, amt, cat) ->
+                    val iconColor = cat?.colorHex?.let { CategoryIcons.colorFromHex(it) } ?: GlassPurpleCore
                     MilkyCard(cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.categoryName, style = MaterialTheme.typography.titleMedium)
-                            AmountText(Formatters.formatAmount(s.amount, sym, fmt, hidden = hide), color = ExpenseRed, fontSize = 14.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            LiquidOrbIcon(
+                                icon = cat?.let { CategoryIcons.iconFor(it.iconKey) } ?: Icons.Rounded.Category,
+                                lightColor = iconColor,
+                                coreColor = iconColor,
+                                deepColor = iconColor,
+                                size = 36.dp,
+                                iconSize = 18.dp
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            AmountText(
+                                Formatters.formatAmount(amt, sym, fmt, hidden = hide),
+                                color = if (breakdownMode == 0) ExpenseRed else IncomeGreen,
+                                fontSize = 14.sp
+                            )
                         }
                     }
                 }
@@ -411,6 +502,54 @@ fun ReportsScreen(
                 }
             }
         }
+    }
+
+    if (showIntervalDialog) {
+        val intervals = listOf(
+            PeriodFilter.THIS_MONTH,
+            PeriodFilter.QUARTERLY,
+            PeriodFilter.HALF_YEARLY,
+            PeriodFilter.THIS_YEAR,
+            PeriodFilter.ALL_TIME
+        )
+        AlertDialog(
+            onDismissRequest = { showIntervalDialog = false },
+            containerColor = MilkyWhite,
+            title = { Text("Choose Interval", fontWeight = FontWeight.Bold, color = InkPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    intervals.forEach { p ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selectedPeriod == p) Color.White else Color.Transparent)
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedPeriod == p,
+                                onClick = {
+                                    vm.setPeriod(p)
+                                    showIntervalDialog = false
+                                }
+                            )
+                            Text(
+                                p.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selectedPeriod == p) FontWeight.Bold else FontWeight.Normal,
+                                color = InkPrimary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showIntervalDialog = false }) {
+                    Text("Close", color = GlassPurpleCore)
+                }
+            }
+        )
     }
 }
 

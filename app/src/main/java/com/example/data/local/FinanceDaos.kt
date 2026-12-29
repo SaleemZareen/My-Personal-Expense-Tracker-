@@ -370,3 +370,58 @@ interface ReconciliationDao {
     @Query("DELETE FROM account_reconciliations")
     suspend fun deleteAll()
 }
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders ORDER BY isCompleted ASC, dateMillis ASC, id DESC")
+    fun observeAll(): Flow<List<ReminderEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(reminder: ReminderEntity): Long
+
+    @Update
+    suspend fun update(reminder: ReminderEntity)
+
+    @Delete
+    suspend fun delete(reminder: ReminderEntity)
+
+    @Query("DELETE FROM reminders")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface EventDao {
+    @Query("SELECT * FROM events ORDER BY isArchived ASC, startDateMillis DESC, id DESC")
+    fun observeAll(): Flow<List<EventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(event: EventEntity): Long
+
+    @Update
+    suspend fun update(event: EventEntity)
+
+    @Delete
+    suspend fun delete(event: EventEntity)
+
+    @Query("DELETE FROM events")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface InvestmentDao {
+    @Query("SELECT * FROM investments ORDER BY updatedAt DESC, id DESC")
+    fun observeAll(): Flow<List<InvestmentEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(investment: InvestmentEntity): Long
+
+    @Update
+    suspend fun update(investment: InvestmentEntity)
+
+    @Delete
+    suspend fun delete(investment: InvestmentEntity)
+
+    @Query("DELETE FROM investments")
+    suspend fun deleteAll()
+}
+

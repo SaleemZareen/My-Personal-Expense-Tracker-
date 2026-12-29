@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.local.AccountEntity
 import com.example.data.local.AccountType
+import com.example.data.local.ContactEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionType
 import com.example.ui.components.*
@@ -39,6 +40,7 @@ import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
 import com.example.ui.viewmodel.MainTab
 import com.example.ui.viewmodel.MoreRoute
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,15 +64,30 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
     val moreRoute by vm.moreRoute.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val contacts by vm.contacts.collectAsStateWithLifecycle()
+    val events by vm.events.collectAsStateWithLifecycle()
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val budgetStatuses by vm.budgetStatuses.collectAsStateWithLifecycle()
+    val recurringRules by vm.recurringRules.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val quickAddType by vm.quickAddType.collectAsStateWithLifecycle()
+    val quickAddIsAtm by vm.quickAddIsAtm.collectAsStateWithLifecycle()
     val isUnlocked by vm.isUnlocked.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         vm.snackbarMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
         }
+    }
+
+    val now = System.currentTimeMillis()
+    val unreadAlertsCount = remember(reminders, budgetStatuses, recurringRules) {
+        reminders.count { !it.isCompleted && it.dateMillis <= now + 86_400_000L * 3 } +
+            budgetStatuses.count { it.isOverspent || it.progress >= 0.85f } +
+            recurringRules.count { it.isActive && it.nextDueDateMillis <= now + 86_400_000L * 3 }
     }
 
     var detailTx by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -91,92 +108,123 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
         return
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MilkyWhite)
-    ) {
-        val isExpanded = maxWidth >= 700.dp
-
-        Scaffold(
-            containerColor = CanvasPearlTop,
-            snackbarHost = {
-                SnackbarHost(snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = InkPrimary,
-                        contentColor = Color.White,
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                }
-            },
-            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            floatingActionButton = {
-                if (selectedTab == MainTab.TRANSACTIONS) {
-                    LiquidGlassFab(
-                        onClick = { vm.openQuickAdd(TransactionType.EXPENSE) },
-                        modifier = Modifier
-                            .padding(bottom = if (isExpanded) 12.dp else 4.dp)
-                            .testTag("fab_add_transaction")
-                    )
-                }
-            },
-            bottomBar = {
-                if (!isExpanded) {
-                    SkeuoBottomBar(
-                        items = navItems,
-                        selectedId = selectedTab.id,
-                        onSelect = { id ->
-                            MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
-                        }
-                    )
-                }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            if (drawerState.currentValue == DrawerValue.Open || drawerState.targetValue == DrawerValue.Open || drawerState.isAnimationRunning) {
+                AppDrawerContent(
+                    settings = settings,
+                    unreadAlertsCount = unreadAlertsCount,
+                    onNavigateTab = { vm.selectTab(it) },
+                    onNavigateMore = { vm.navigateMore(it) },
+                    onCloseDrawer = { scope.launch { drawerState.close() } }
+                )
             }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MilkyWhite)
-                    .padding(innerPadding)
-            ) {
-                if (isExpanded) {
-                    SkeuoNavRail(
-                        items = navItems,
-                        selectedId = selectedTab.id,
-                        onSelect = { id ->
-                            MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
-                        }
-                    )
+        }
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MilkyWhite)
+        ) {
+            val isExpanded = maxWidth >= 700.dp
+
+            Scaffold(
+                containerColor = CanvasPearlTop,
+                snackbarHost = {
+                    SnackbarHost(snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = InkPrimary,
+                            contentColor = Color.White,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                    }
+                },
+                contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                floatingActionButton = {
+                    if (selectedTab == MainTab.TRANSACTIONS) {
+                        LiquidGlassFab(
+                            onClick = { vm.openQuickAdd(TransactionType.EXPENSE) },
+                            modifier = Modifier
+                                .padding(bottom = if (isExpanded) 12.dp else 4.dp)
+                                .testTag("fab_add_transaction")
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (!isExpanded) {
+                        SkeuoBottomBar(
+                            items = navItems,
+                            selectedId = selectedTab.id,
+                            onSelect = { id ->
+                                MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
+                            }
+                        )
+                    }
                 }
-
-                Box(
+            ) { innerPadding ->
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .background(MilkyWhite),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    val contentMod = Modifier
                         .fillMaxSize()
-                        .widthIn(max = 760.dp)
+                        .background(MilkyWhite)
+                        .padding(innerPadding)
+                ) {
+                    if (isExpanded) {
+                        SkeuoNavRail(
+                            items = navItems,
+                            selectedId = selectedTab.id,
+                            onSelect = { id ->
+                                MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
+                            }
+                        )
+                    }
 
-                    Crossfade(targetState = selectedTab to moreRoute, label = "tabCrossfade") { (tab, route) ->
-                        when (tab) {
-                            MainTab.HOME -> DashboardScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
-                            MainTab.TRANSACTIONS -> TransactionsScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
-                            MainTab.ACCOUNTS -> AccountsScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
-                            MainTab.REPORTS -> ReportsScreen(vm, modifier = contentMod)
-                            MainTab.MORE -> when (route) {
-                                MoreRoute.HUB -> MoreHubScreen(vm, modifier = contentMod)
-                                MoreRoute.CATEGORIES -> CategoriesScreen(vm, modifier = contentMod)
-                                MoreRoute.BUDGETS -> BudgetsScreen(vm, modifier = contentMod)
-                                MoreRoute.GOALS -> GoalsScreen(vm, modifier = contentMod)
-                                MoreRoute.DEBTS -> DebtsScreen(vm, modifier = contentMod)
-                                MoreRoute.RECURRING -> RecurringScreen(vm, modifier = contentMod)
-                                MoreRoute.CONTACTS -> ContactsScreen(vm, modifier = contentMod)
-                                MoreRoute.MIGRATION -> MigrationCenterScreen(vm, modifier = contentMod)
-                                MoreRoute.BACKUP -> BackupRestoreScreen(vm, modifier = contentMod)
-                                MoreRoute.SETTINGS -> SettingsScreen(vm, modifier = contentMod)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(MilkyWhite),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        val contentMod = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 760.dp)
+
+                        Crossfade(targetState = selectedTab to moreRoute, label = "tabCrossfade") { (tab, route) ->
+                            when (tab) {
+                                MainTab.HOME -> DashboardScreen(
+                                    vm = vm,
+                                    onOpenTransactionDetail = { detailTx = it },
+                                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                                    modifier = contentMod
+                                )
+                                MainTab.TRANSACTIONS -> TransactionsScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
+                                MainTab.ACCOUNTS -> AccountsScreen(
+                                    vm = vm,
+                                    onOpenTransactionDetail = { detailTx = it },
+                                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                                    modifier = contentMod
+                                )
+                                MainTab.REPORTS -> ReportsScreen(vm, modifier = contentMod)
+                                MainTab.MORE -> when (route) {
+                                    MoreRoute.HUB -> MoreHubScreen(vm, modifier = contentMod)
+                                    MoreRoute.CATEGORIES -> CategoriesScreen(vm, modifier = contentMod)
+                                    MoreRoute.BUDGETS -> BudgetsScreen(vm, modifier = contentMod)
+                                    MoreRoute.GOALS -> GoalsScreen(vm, modifier = contentMod)
+                                    MoreRoute.DEBTS -> DebtsScreen(vm, modifier = contentMod)
+                                    MoreRoute.RECURRING -> RecurringScreen(vm, modifier = contentMod)
+                                    MoreRoute.CONTACTS -> ContactsScreen(vm, modifier = contentMod)
+                                    MoreRoute.REMINDERS -> RemindersScreen(vm, modifier = contentMod)
+                                    MoreRoute.EVENTS -> EventsScreen(vm, modifier = contentMod)
+                                    MoreRoute.INVESTMENTS -> InvestmentsScreen(vm, modifier = contentMod)
+                                    MoreRoute.TRAVEL_MODE -> TravelModeScreen(vm, modifier = contentMod)
+                                    MoreRoute.NOTIFICATIONS -> NotificationsScreen(vm, modifier = contentMod)
+                                    MoreRoute.MIGRATION -> MigrationCenterScreen(vm, modifier = contentMod)
+                                    MoreRoute.BACKUP -> BackupRestoreScreen(vm, modifier = contentMod)
+                                    MoreRoute.SETTINGS -> SettingsScreen(vm, modifier = contentMod)
+                                    MoreRoute.ABOUT -> AboutHelpScreen(vm, modifier = contentMod)
+                                }
                             }
                         }
                     }
@@ -192,7 +240,10 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
             existing = editingTx,
             accounts = accounts,
             categories = categories,
+            contacts = contacts,
+            events = events,
             currencySymbol = settings.currencySymbol,
+            isAtmPreset = quickAddIsAtm,
             onDismiss = {
                 vm.dismissQuickAdd()
                 editingTx = null
@@ -204,6 +255,15 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
             },
             onCreateQuickAccount = { name ->
                 vm.saveAccount(AccountEntity(name = name, type = AccountType.CASH, currency = settings.currencyCode))
+            },
+            onCreateQuickPerson = { name ->
+                vm.saveContact(ContactEntity(name = name))
+            },
+            onSavePeopleAction = { action, amount, accountId, personName, contactId, desc, dateMs ->
+                vm.recordPeopleAction(action, amount, accountId, personName, contactId, desc, dateMs)
+            },
+            onCreateRecurringRule = { rule ->
+                vm.saveRecurringRule(rule)
             }
         )
     }

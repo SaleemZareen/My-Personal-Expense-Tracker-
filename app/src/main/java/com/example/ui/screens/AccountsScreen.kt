@@ -35,6 +35,7 @@ import com.example.util.Formatters
 fun AccountsScreen(
     vm: FinanceViewModel,
     onOpenTransactionDetail: (TransactionEntity) -> Unit,
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -69,9 +70,18 @@ fun AccountsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Accounts", style = MaterialTheme.typography.headlineSmall)
-                    Text("${accounts.count { !it.isArchived }} active account(s)", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SkeuoIconButton(
+                        icon = Icons.Rounded.Menu,
+                        contentDescription = "Open menu",
+                        onClick = onOpenDrawer,
+                        visualSize = 42.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text("All Accounts", style = MaterialTheme.typography.headlineSmall)
+                        Text("${accounts.count { !it.isArchived }} active account(s)", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SkeuoButton(
@@ -93,7 +103,15 @@ fun AccountsScreen(
         }
 
         item {
-            MilkyCard(cornerRadius = 24.dp, contentPadding = PaddingValues(18.dp)) {
+            MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true, contentPadding = PaddingValues(18.dp)) {
+                Text("What You Have", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                AmountText(
+                    Formatters.formatAmount(totalPositive + totalNegative, settings.currencySymbol, settings.numberFormat, false, hidden = settings.hideBalances),
+                    color = InkPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("TOTAL ASSETS", style = MaterialTheme.typography.labelSmall)

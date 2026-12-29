@@ -8,6 +8,7 @@ import com.example.data.local.AccountType
 
 object CategoryIcons {
     val options: List<Pair<String, ImageVector>> = listOf(
+        "person" to Icons.Rounded.Person,
         "payments" to Icons.Rounded.Payments,
         "work" to Icons.Rounded.Work,
         "store" to Icons.Rounded.Store,
@@ -18,14 +19,27 @@ object CategoryIcons {
         "bolt" to Icons.Rounded.Bolt,
         "home" to Icons.Rounded.Home,
         "directions_car" to Icons.Rounded.DirectionsCar,
+        "local_gas_station" to Icons.Rounded.LocalGasStation,
         "local_hospital" to Icons.Rounded.LocalHospital,
         "school" to Icons.Rounded.School,
         "shopping_bag" to Icons.Rounded.ShoppingBag,
         "volunteer_activism" to Icons.Rounded.VolunteerActivism,
         "subscriptions" to Icons.Rounded.Subscriptions,
         "flight" to Icons.Rounded.Flight,
+        "confirmation_number" to Icons.Rounded.ConfirmationNumber,
         "receipt_long" to Icons.Rounded.ReceiptLong,
         "savings" to Icons.Rounded.Diamond,
+        "card_giftcard" to Icons.Rounded.CardGiftcard,
+        "groups" to Icons.Rounded.Groups,
+        "fitness_center" to Icons.Rounded.FitnessCenter,
+        "celebration" to Icons.Rounded.Celebration,
+        "devices" to Icons.Rounded.Devices,
+        "handshake" to Icons.Rounded.Handshake,
+        "percent" to Icons.Rounded.Percent,
+        "laptop" to Icons.Rounded.LaptopMac,
+        "real_estate" to Icons.Rounded.RealEstateAgent,
+        "wallet" to Icons.Rounded.AccountBalanceWallet,
+        "star" to Icons.Rounded.Star,
         "category" to Icons.Rounded.Category,
         "phone_android" to Icons.Rounded.PhoneAndroid
     )

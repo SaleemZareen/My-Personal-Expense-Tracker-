@@ -21,7 +21,16 @@ import com.example.data.local.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.FinanceViewModel
+import com.example.ui.viewmodel.MainTab
+import com.example.ui.viewmodel.MoreRoute
 import com.example.util.Formatters
+import java.util.Calendar
+import java.util.Locale
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 
 @Composable
 fun TransactionsScreen(
@@ -87,7 +96,107 @@ fun TransactionsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Scrollable Month Strip (PDF p.9)
+        val monthChoices = remember {
+            val base = Calendar.getInstance()
+            (-4..2).map { off ->
+                val c = (base.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, off)
+                }
+                Triple(
+                    c.get(Calendar.YEAR),
+                    c.get(Calendar.MONTH),
+                    java.text.SimpleDateFormat("MMM yyyy", Locale.US).format(c.time).uppercase(Locale.US)
+                )
+            }
+        }
+        var selectedMonthIdx by remember { mutableIntStateOf(4) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(monthChoices.size) { i ->
+                    val (yr, mo, label) = monthChoices[i]
+                    val active = i == selectedMonthIdx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (active) Color.White else Color.Transparent)
+                            .border(
+                                width = if (active) 1.2.dp else 0.dp,
+                                color = if (active) GlassPurpleCore.copy(alpha = 0.35f) else Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable {
+                                selectedMonthIdx = i
+                                vm.selectMonth(yr, mo)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (active) GlassPurpleCore else InkSecondary
+                        )
+                    }
+                }
+            }
+            SkeuoIconButton(
+                icon = Icons.Rounded.CalendarMonth,
+                contentDescription = "All months",
+                onClick = {
+                    selectedMonthIdx = -1
+                    vm.setPeriod(com.example.util.PeriodFilter.ALL_TIME)
+                },
+
+                visualSize = 40.dp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 4 Circular Quick Action Shortcuts: History, Budget, ATM, Events (PDF p.9)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            listOf(
+                Triple("History", Icons.Rounded.History, OrbBlueCore) to { vm.selectTab(MainTab.REPORTS) },
+                Triple("Budget", Icons.Rounded.TrackChanges, OrbPurpleCore) to { vm.navigateMore(MoreRoute.BUDGETS) },
+                Triple("ATM", Icons.Rounded.LocalAtm, IncomeGreen) to { vm.openQuickAdd(TransactionType.TRANSFER, isAtmPreset = true) },
+                Triple("Events", Icons.Rounded.Event, OrbOrangeCore) to { vm.navigateMore(MoreRoute.EVENTS) }
+            ).forEach { (meta, action) ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = action)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("ledger_shortcut_${meta.first.lowercase()}")
+                ) {
+                    LiquidOrbIcon(
+                        icon = meta.second,
+                        lightColor = meta.third,
+                        coreColor = meta.third,
+                        deepColor = meta.third,
+                        size = 46.dp,
+                        iconSize = 22.dp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(meta.first, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Global Smart Search Bar
         SkeuoTextField(

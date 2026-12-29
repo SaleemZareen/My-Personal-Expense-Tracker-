@@ -152,6 +152,45 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         }
 
         item {
+            var showProfileDialog by remember { mutableStateOf(false) }
+            MilkyCard(cornerRadius = 22.dp, showGlossSwoosh = true, onClick = { showProfileDialog = true }) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    LiquidOrbIcon(Icons.Rounded.Person, OrbPurpleLight, GlassPurpleCore, OrbPurpleDeep, size = 46.dp, iconSize = 22.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(settings.profileName.ifBlank { "Personal Profile" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                        Text(settings.profileEmail.ifBlank { "Tap to edit name & email" }, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    }
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit profile", tint = GlassPurpleCore)
+                }
+            }
+            if (showProfileDialog) {
+                var pName by remember { mutableStateOf(settings.profileName) }
+                var pEmail by remember { mutableStateOf(settings.profileEmail) }
+                AlertDialog(
+                    onDismissRequest = { showProfileDialog = false },
+                    containerColor = MilkyWhite,
+                    title = { Text("Edit Profile", fontWeight = FontWeight.Bold, color = InkPrimary) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SkeuoTextField(pName, { pName = it }, "Full Name")
+                            SkeuoTextField(pEmail, { pEmail = it }, "Email Address")
+                        }
+                    },
+                    confirmButton = {
+                        LiquidGlassButton("Save", onClick = {
+                            vm.setProfile(pName, pEmail)
+                            showProfileDialog = false
+                        })
+                    },
+                    dismissButton = { SkeuoButton("Cancel", { showProfileDialog = false }) }
+                )
+            }
+        }
+
+        item {
+            val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+            val countries = listOf("PK" to "Pakistan", "US" to "United States", "GB" to "United Kingdom", "AE" to "UAE", "SA" to "Saudi Arabia", "IN" to "India", "CA" to "Canada", "AU" to "Australia")
             MilkyCard(cornerRadius = 22.dp) {
                 Text("Currency", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -162,6 +201,31 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                             selected = settings.currencyCode == curr.code,
                             onClick = { vm.setCurrency(curr.code, curr.symbol) }
                         )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Financial Year (Starting Month)", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(12) { idx ->
+                        val m = idx + 1
+                        SkeuoChip(monthNames[idx], settings.financialYearStartMonth == m, { vm.setFinancialYearStartMonth(m) })
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Country", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(countries) { (code, label) ->
+                        SkeuoChip("$code • $label", settings.countryCode == code, { vm.setCountryCode(code) })
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Decimal Places", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 1, 2).forEach { dpCount ->
+                        SkeuoChip("$dpCount", settings.decimalPlaces == dpCount, { vm.setDecimalPlaces(dpCount) })
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))

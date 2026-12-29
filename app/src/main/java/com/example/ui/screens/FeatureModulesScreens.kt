@@ -1,0 +1,1064 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.*
+import com.example.ui.components.*
+import com.example.ui.theme.*
+import com.example.ui.viewmodel.FinanceViewModel
+import com.example.ui.viewmodel.MoreRoute
+import com.example.util.Formatters
+import com.example.util.SupportedCurrencies
+import java.util.Calendar
+import java.util.Locale
+
+@Composable
+private fun FeatureSubHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SkeuoIconButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = "Back",
+            onClick = onBack,
+            modifier = Modifier.testTag("feature_back_button")
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = InkPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        trailing()
+    }
+}
+
+// ---------- REMINDERS (Calendar Grid — PDF p.5) ----------
+@Composable
+fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+
+    val todayCal = remember { Calendar.getInstance() }
+    var viewYear by remember { mutableIntStateOf(todayCal.get(Calendar.YEAR)) }
+    var viewMonth by remember { mutableIntStateOf(todayCal.get(Calendar.MONTH)) }
+    var selectedDay by remember { mutableIntStateOf(todayCal.get(Calendar.DAY_OF_MONTH)) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var draftTemplateTitle by remember { mutableStateOf("") }
+
+    val monthCal = remember(viewYear, viewMonth) {
+        Calendar.getInstance().apply {
+            clear()
+            set(viewYear, viewMonth, 1, 12, 0, 0)
+        }
+    }
+    val monthTitle = remember(viewYear, viewMonth) {
+        java.text.SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(monthCal.time)
+    }
+    val daysInMonth = remember(viewYear, viewMonth) { monthCal.getActualMaximum(Calendar.DAY_OF_MONTH) }
+    // Convert Sunday=1..Saturday=7 to Monday=0..Sunday=6
+    val leadingBlanks = remember(viewYear, viewMonth) {
+        (monthCal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    }
+
+    val reminderDays = remember(reminders, viewYear, viewMonth) {
+        val set = mutableSetOf<Int>()
+        reminders.forEach { r ->
+            val c = Calendar.getInstance().apply { timeInMillis = r.dateMillis }
+            if (c.get(Calendar.YEAR) == viewYear && c.get(Calendar.MONTH) == viewMonth) {
+                set.add(c.get(Calendar.DAY_OF_MONTH))
+            }
+        }
+        set
+    }
+
+    val selectedDayReminders = remember(reminders, viewYear, viewMonth, selectedDay) {
+        reminders.filter { r ->
+            val c = Calendar.getInstance().apply { timeInMillis = r.dateMillis }
+            c.get(Calendar.YEAR) == viewYear &&
+                c.get(Calendar.MONTH) == viewMonth &&
+                c.get(Calendar.DAY_OF_MONTH) == selectedDay
+        }
+    }
+
+    MilkyCanvasBackground(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                FeatureSubHeader(title = "Reminders", onBack = { vm.navigateMore(MoreRoute.HUB) })
+            }
+
+            item {
+                MilkyCard(
+                    cornerRadius = 24.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    // Month navigation header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SkeuoIconButton(
+                            icon = Icons.Rounded.ChevronLeft,
+                            contentDescription = "Previous month",
+                            onClick = {
+                                if (viewMonth == 0) { viewMonth = 11; viewYear-- } else viewMonth--
+                                selectedDay = 1
+                            },
+                            visualSize = 40.dp
+                        )
+                        Text(monthTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                        SkeuoIconButton(
+                            icon = Icons.Rounded.ChevronRight,
+                            contentDescription = "Next month",
+                            onClick = {
+                                if (viewMonth == 11) { viewMonth = 0; viewYear++ } else viewMonth++
+                                selectedDay = 1
+                            },
+                            visualSize = 40.dp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Weekday headers (M T W T F S S)
+                    val weekdays = listOf("M", "T", "W", "T", "F", "S", "S")
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        weekdays.forEach { d ->
+                            Text(
+                                d,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InkSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    val totalCells = leadingBlanks + daysInMonth
+                    val rows = (totalCells + 6) / 7
+                    for (row in 0 until rows) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            for (col in 0 until 7) {
+                                val cellIndex = row * 7 + col
+                                val dayNum = cellIndex - leadingBlanks + 1
+                                if (dayNum in 1..daysInMonth) {
+                                    val isSelected = dayNum == selectedDay
+                                    val hasDot = reminderDays.contains(dayNum)
+                                    val isToday = viewYear == todayCal.get(Calendar.YEAR) &&
+                                        viewMonth == todayCal.get(Calendar.MONTH) &&
+                                        dayNum == todayCal.get(Calendar.DAY_OF_MONTH)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .clip(CircleShape)
+                                            .clickable { selectedDay = dayNum },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .shadow(8.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(
+                                                                Color.White.copy(alpha = 0.96f),
+                                                                Color(0xFFF0F6FC).copy(alpha = 0.65f),
+                                                                Color.White.copy(alpha = 0.92f)
+                                                            )
+                                                        )
+                                                    )
+                                                    .border(1.4.dp, Color.White, CircleShape)
+                                            )
+                                        } else if (isToday) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .border(1.dp, GlassPurpleCore.copy(alpha = 0.45f), CircleShape)
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                "$dayNum",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) GlassPurpleCore else InkPrimary
+                                            )
+                                            if (hasDot) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isSelected) GlassPurpleCore else IncomeGreen)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f).height(48.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "My Reminders ($selectedDay ${monthTitle.take(3)})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary
+                    )
+                    LiquidGlassButton(
+                        text = "ADD",
+                        icon = Icons.Rounded.Add,
+                        onClick = { showAddDialog = true },
+                        modifier = Modifier.testTag("add_reminder_button")
+                    )
+                }
+            }
+
+            if (selectedDayReminders.isEmpty()) {
+                item {
+                    MilkyCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "You do not have any reminder(s) for this day. Tap ADD or pick a quick template below:",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = InkSecondary
+                            )
+                            val templates = listOf("Rent", "Electricity Bill", "Internet Bill", "School Fee")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(templates) { tpl ->
+                                    SkeuoChip(
+                                        label = tpl,
+                                        selected = false,
+                                        onClick = {
+                                            draftTemplateTitle = tpl
+                                            showAddDialog = true
+                                        },
+                                        modifier = Modifier.testTag("reminder_tpl_${tpl.lowercase().replace(" ", "_")}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(selectedDayReminders, key = { it.id }) { rem ->
+                    MilkyCard(
+                        cornerRadius = 18.dp,
+                        elevation = 8.dp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            IconButton(onClick = { vm.toggleReminderDone(rem) }) {
+                                Icon(
+                                    if (rem.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                    contentDescription = "Toggle reminder",
+                                    tint = if (rem.isCompleted) IncomeGreen else GlassPurpleCore
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    rem.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (rem.isCompleted) InkMuted else InkPrimary,
+                                    textDecoration = if (rem.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                                )
+                                val meta = buildString {
+                                    if (rem.timeText.isNotBlank()) append(rem.timeText)
+                                    if (rem.amount != null && rem.amount > 0) {
+                                        if (isNotEmpty()) append(" • ")
+                                        append(Formatters.formatAmount(rem.amount, settings.currencySymbol, settings.numberFormat, showDecimals = settings.decimalPlaces > 0))
+                                    }
+                                    if (rem.notes.isNotBlank()) {
+                                        if (isNotEmpty()) append(" • ")
+                                        append(rem.notes)
+                                    }
+                                }
+                                if (meta.isNotBlank()) {
+                                    Text(meta, style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                                }
+                            }
+                            IconButton(onClick = { vm.deleteReminder(rem) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete reminder", tint = ExpenseRed)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        var title by remember(draftTemplateTitle) { mutableStateOf(draftTemplateTitle) }
+        var amount by remember { mutableStateOf("") }
+        var timeText by remember { mutableStateOf("09:00 AM") }
+        var notes by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = {
+                draftTemplateTitle = ""
+                showAddDialog = false
+            },
+            containerColor = MilkyWhite,
+            title = { Text("Add Reminder", fontWeight = FontWeight.Bold, color = InkPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(value = title, onValueChange = { title = it }, label = "Title (e.g. Electricity Bill)")
+                    SkeuoTextField(
+                        value = amount,
+                        onValueChange = { amount = it },
+                        label = "Amount (optional)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    SkeuoTextField(value = timeText, onValueChange = { timeText = it }, label = "Time")
+                    SkeuoTextField(value = notes, onValueChange = { notes = it }, label = "Notes (optional)")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            val dCal = Calendar.getInstance().apply {
+                                set(viewYear, viewMonth, selectedDay, 9, 0, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
+                            vm.saveReminder(
+                                ReminderEntity(
+                                    title = title.trim(),
+                                    amount = amount.toDoubleOrNull(),
+                                    dateMillis = dCal.timeInMillis,
+                                    timeText = timeText.trim(),
+                                    notes = notes.trim()
+                                )
+                            )
+                            draftTemplateTitle = ""
+                            showAddDialog = false
+                        }
+                    }
+                ) { Text("Save", color = GlassPurpleCore, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    draftTemplateTitle = ""
+                    showAddDialog = false
+                }) { Text("Cancel", color = InkSecondary) }
+            }
+        )
+    }
+}
+
+// ---------- EVENTS (Trip/Wedding/Project spend tracking) ----------
+@Composable
+fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    val events by vm.events.collectAsStateWithLifecycle()
+    val transactions by vm.transactions.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var showAdd by remember { mutableStateOf(false) }
+    var draftEventName by remember { mutableStateOf("") }
+
+    MilkyCanvasBackground(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                FeatureSubHeader(
+                    title = "Events",
+                    onBack = { vm.navigateMore(MoreRoute.HUB) },
+                    trailing = {
+                        LiquidGlassButton(
+                            text = "CREATE",
+                            icon = Icons.Rounded.Add,
+                            onClick = { showAdd = true },
+                            modifier = Modifier.testTag("add_event_button")
+                        )
+                    }
+                )
+            }
+
+            if (events.isEmpty()) {
+                item {
+                    MilkyCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LiquidOrbIcon(Icons.Rounded.Event, OrbPurpleCore, OrbPurpleCore, OrbPurpleDeep, size = 56.dp, iconSize = 28.dp)
+                            Text("No Events Yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text(
+                                "Group spending for trips, weddings, or home projects and link transactions to them.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            val presets = listOf("Trip", "Wedding", "Home Renovation", "Medical")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(presets) { p ->
+                                    SkeuoChip(
+                                        label = p,
+                                        selected = false,
+                                        onClick = {
+                                            draftEventName = p
+                                            showAdd = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(events, key = { it.id }) { ev ->
+                    val linked = transactions.filter { it.event.equals(ev.name, ignoreCase = true) }
+                    val spent = linked.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    val progress = if (ev.budgetAmount > 0) (spent / ev.budgetAmount).toFloat().coerceIn(0f, 1f) else 0f
+                    MilkyCard(
+                        cornerRadius = 20.dp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            LiquidOrbIcon(Icons.Rounded.Star, OrbOrangeCore, OrbOrangeCore, OrbOrangeDeep, size = 42.dp, iconSize = 20.dp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(ev.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                Text(
+                                    "${linked.size} transaction(s) • Spent ${Formatters.formatAmount(spent, settings.currencySymbol, settings.numberFormat, showDecimals = false)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (ev.budgetAmount > 0 && spent > ev.budgetAmount) ExpenseRed else InkSecondary
+                                )
+                            }
+                            IconButton(onClick = { vm.deleteEvent(ev) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete event", tint = ExpenseRed)
+                            }
+                        }
+                        if (ev.budgetAmount > 0) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SkeuoProgressBar(
+                                progress = progress,
+                                colorStart = if (spent > ev.budgetAmount) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
+                                colorEnd = if (spent > ev.budgetAmount) ExpenseRed else GlassPurpleCore
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "Budget: ${Formatters.formatAmount(ev.budgetAmount, settings.currencySymbol, settings.numberFormat, showDecimals = false)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        var name by remember(draftEventName) { mutableStateOf(draftEventName) }
+        var budget by remember { mutableStateOf("") }
+        var notes by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = {
+                draftEventName = ""
+                showAdd = false
+            },
+            containerColor = MilkyWhite,
+            title = { Text("Create Event", fontWeight = FontWeight.Bold, color = InkPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkeuoTextField(value = name, onValueChange = { name = it }, label = "Event Name (e.g. Northern Areas Trip)")
+                    SkeuoTextField(
+                        value = budget,
+                        onValueChange = { budget = it },
+                        label = "Event Budget (optional)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    SkeuoTextField(value = notes, onValueChange = { notes = it }, label = "Notes (optional)")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank()) {
+                        vm.saveEvent(EventEntity(name = name.trim(), budgetAmount = budget.toDoubleOrNull() ?: 0.0, notes = notes.trim()))
+                        draftEventName = ""
+                        showAdd = false
+                    }
+                }) { Text("Save", color = GlassPurpleCore, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = {
+                draftEventName = ""
+                showAdd = false
+            }) { Text("Cancel", color = InkSecondary) } }
+        )
+    }
+}
+
+// ---------- INVESTMENTS ----------
+@Composable
+fun InvestmentsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    val investments by vm.investments.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var showAdd by remember { mutableStateOf(false) }
+
+    val totalInvested = investments.sumOf { it.investedAmount }
+    val totalCurrent = investments.sumOf { it.currentValue }
+    val totalPl = totalCurrent - totalInvested
+
+    MilkyCanvasBackground(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                FeatureSubHeader(
+                    title = "Investments",
+                    onBack = { vm.navigateMore(MoreRoute.HUB) },
+                    trailing = {
+                        LiquidGlassButton(
+                            text = "ADD",
+                            icon = Icons.Rounded.Add,
+                            onClick = { showAdd = true },
+                            modifier = Modifier.testTag("add_investment_button")
+                        )
+                    }
+                )
+            }
+
+            item {
+                MilkyCard(
+                    cornerRadius = 24.dp,
+                    showGlossSwoosh = true,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) {
+                    Text("Portfolio Current Value", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                    Text(
+                        Formatters.formatAmount(totalCurrent, settings.currencySymbol, settings.numberFormat, showDecimals = settings.decimalPlaces > 0),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("Invested", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                            Text(Formatters.formatAmount(totalInvested, settings.currencySymbol, settings.numberFormat, showDecimals = false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Gain / Loss", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                            Text(
+                                Formatters.formatAmount(totalPl, settings.currencySymbol, settings.numberFormat, showDecimals = false, includeSign = true),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (totalPl >= 0) IncomeGreen else ExpenseRed
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                val assetBuckets = listOf(
+                    Triple("Stocks", Icons.Rounded.ShowChart, OrbBlueCore),
+                    Triple("Gold", Icons.Rounded.Diamond, OrbOrangeCore),
+                    Triple("Mutual Fund", Icons.Rounded.PieChart, OrbPurpleCore),
+                    Triple("Fixed Deposit", Icons.Rounded.AccountBalance, IncomeGreen),
+                    Triple("Property", Icons.Rounded.HomeWork, GlassPurpleCore)
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(assetBuckets) { (label, icon, tint) ->
+                        val itemsForType = investments.filter { it.assetType.equals(label, ignoreCase = true) }
+                        val valSum = itemsForType.sumOf { it.currentValue }
+                        MilkyCard(
+                            cornerRadius = 18.dp,
+                            elevation = 6.dp,
+                            contentPadding = PaddingValues(12.dp),
+                            modifier = Modifier.width(136.dp)
+                        ) {
+                            LiquidOrbIcon(icon, tint, tint, tint, size = 34.dp, iconSize = 17.dp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${itemsForType.size} holding(s)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkMuted
+                            )
+                            Text(
+                                Formatters.formatAmount(valSum, settings.currencySymbol, settings.numberFormat, showDecimals = false),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (valSum > 0) IncomeGreen else InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (investments.isEmpty()) {
+                item {
+                    MilkyCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Text(
+                            "No investments recorded yet. Tap ADD to track stocks, gold, mutual funds, property, or fixed deposits.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkSecondary
+                        )
+                    }
+                }
+            } else {
+                items(investments, key = { it.id }) { inv ->
+                    val pl = inv.currentValue - inv.investedAmount
+                    MilkyCard(
+                        cornerRadius = 18.dp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            LiquidOrbIcon(Icons.Rounded.TrendingUp, IncomeGreen, IncomeGreen, IncomeGreen, size = 40.dp, iconSize = 20.dp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(inv.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                Text(
+                                    listOfNotNull(inv.assetType, inv.quantity.takeIf { it.isNotBlank() }).joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSecondary
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    Formatters.formatAmount(inv.currentValue, settings.currencySymbol, settings.numberFormat, showDecimals = false),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary
+                                )
+                                Text(
+                                    Formatters.formatAmount(pl, settings.currencySymbol, settings.numberFormat, showDecimals = false, includeSign = true),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (pl >= 0) IncomeGreen else ExpenseRed
+                                )
+                            }
+                            IconButton(onClick = { vm.deleteInvestment(inv) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = ExpenseRed)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        var name by remember { mutableStateOf("") }
+        var assetType by remember { mutableStateOf("Stocks") }
+        var invested by remember { mutableStateOf("") }
+        var current by remember { mutableStateOf("") }
+        var qty by remember { mutableStateOf("") }
+        val types = listOf("Stocks", "Gold", "Mutual Fund", "Fixed Deposit", "Property", "Other")
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            containerColor = MilkyWhite,
+            title = { Text("Add Investment", fontWeight = FontWeight.Bold, color = InkPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SkeuoTextField(value = name, onValueChange = { name = it }, label = "Asset Name")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        types.take(3).forEach { t ->
+                            FilterChip(selected = assetType == t, onClick = { assetType = t }, label = { Text(t, maxLines = 1) })
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        types.drop(3).forEach { t ->
+                            FilterChip(selected = assetType == t, onClick = { assetType = t }, label = { Text(t, maxLines = 1) })
+                        }
+                    }
+                    SkeuoTextField(value = invested, onValueChange = { invested = it }, label = "Invested Amount", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(value = current, onValueChange = { current = it }, label = "Current Value", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    SkeuoTextField(value = qty, onValueChange = { qty = it }, label = "Units / Quantity (optional)")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val invAmt = invested.toDoubleOrNull() ?: 0.0
+                    val curAmt = current.toDoubleOrNull() ?: invAmt
+                    if (name.isNotBlank()) {
+                        vm.saveInvestment(InvestmentEntity(name = name.trim(), assetType = assetType, investedAmount = invAmt, currentValue = curAmt, quantity = qty.trim()))
+                        showAdd = false
+                    }
+                }) { Text("Save", color = GlassPurpleCore, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel", color = InkSecondary) } }
+        )
+    }
+}
+
+// ---------- TRAVEL MODE ----------
+@Composable
+fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+
+    var enabled by remember(settings.travelModeEnabled) { mutableStateOf(settings.travelModeEnabled) }
+    var code by remember(settings.travelCurrencyCode) { mutableStateOf(settings.travelCurrencyCode) }
+    var symbol by remember(settings.travelCurrencySymbol) { mutableStateOf(settings.travelCurrencySymbol) }
+    var rateText by remember(settings.travelExchangeRate) { mutableStateOf(settings.travelExchangeRate.toString()) }
+    var location by remember(settings.travelLocation) { mutableStateOf(settings.travelLocation) }
+
+    MilkyCanvasBackground(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item { FeatureSubHeader(title = "Travel Mode", onBack = { vm.navigateMore(MoreRoute.HUB) }) }
+
+            item {
+                MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        LiquidOrbIcon(Icons.Rounded.FlightTakeoff, OrbBlueCore, OrbBlueCore, OrbBlueCore, size = 46.dp, iconSize = 22.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Travel Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text("Reference a foreign currency & exchange rate while traveling", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        }
+                        Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    }
+                }
+            }
+
+            item {
+                MilkyCard(cornerRadius = 22.dp) {
+                    Text("Trip Details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeuoTextField(value = location, onValueChange = { location = it }, label = "Destination City / Country")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Travel Currency", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SupportedCurrencies.list.take(4).forEach { cur ->
+                            FilterChip(
+                                selected = code == cur.code,
+                                onClick = { code = cur.code; symbol = cur.symbol },
+                                label = { Text(cur.code) }
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SupportedCurrencies.list.drop(4).forEach { cur ->
+                            FilterChip(
+                                selected = code == cur.code,
+                                onClick = { code = cur.code; symbol = cur.symbol },
+                                label = { Text(cur.code) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeuoTextField(
+                        value = rateText,
+                        onValueChange = { rateText = it },
+                        label = "Exchange Rate (1 $code = ? ${settings.currencyCode})",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val parsedRate = rateText.toDoubleOrNull() ?: 1.0
+                    MilkyCard(
+                        cornerRadius = 16.dp,
+                        elevation = 4.dp,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Text("Live Conversion Preview", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "1 $code",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary
+                            )
+                            Text(
+                                "= ${Formatters.formatAmount(parsedRate, settings.currencySymbol, settings.numberFormat, showDecimals = true)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GlassPurpleCore
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "100 $code",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSecondary
+                            )
+                            Text(
+                                "= ${Formatters.formatAmount(parsedRate * 100.0, settings.currencySymbol, settings.numberFormat, showDecimals = false)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IncomeGreen
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    LiquidGlassButton(
+                        text = "Save Travel Settings",
+                        icon = Icons.Rounded.Check,
+                        onClick = {
+                            vm.setTravelMode(
+                                enabled = enabled,
+                                currencyCode = code,
+                                currencySymbol = symbol,
+                                exchangeRate = rateText.toDoubleOrNull() ?: 1.0,
+                                location = location
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------- NOTIFICATIONS (Computed live alerts) ----------
+@Composable
+fun NotificationsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val budgets by vm.budgetStatuses.collectAsStateWithLifecycle()
+    val recurring by vm.recurringRules.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+
+    val now = System.currentTimeMillis()
+    val dueReminders = reminders.filter { !it.isCompleted && it.dateMillis <= now + 86_400_000L * 3 }
+    val overBudgets = budgets.filter { it.isOverspent || it.progress >= 0.85f }
+    val dueRecurring = recurring.filter { it.isActive && it.nextDueDateMillis <= now + 86_400_000L * 3 }
+
+    MilkyCanvasBackground(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { FeatureSubHeader(title = "Notifications", onBack = { vm.navigateMore(MoreRoute.HUB) }) }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val tiles = listOf(
+                        Triple("Reminders", dueReminders.size, MoreRoute.REMINDERS to OrbOrangeCore),
+                        Triple("Budgets", overBudgets.size, MoreRoute.BUDGETS to ExpenseRed),
+                        Triple("Recurring", dueRecurring.size, MoreRoute.RECURRING to OrbBlueCore)
+                    )
+                    tiles.forEach { (label, count, routeColor) ->
+                        MilkyCard(
+                            cornerRadius = 18.dp,
+                            elevation = 6.dp,
+                            contentPadding = PaddingValues(12.dp),
+                            onClick = { vm.navigateMore(routeColor.first) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("$count", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = routeColor.second)
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = InkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+
+            if (dueReminders.isEmpty() && overBudgets.isEmpty() && dueRecurring.isEmpty()) {
+                item {
+                    MilkyCard {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
+                        ) {
+                            LiquidOrbIcon(Icons.Rounded.NotificationsNone, GlassPurpleCore, GlassPurpleCore, OrbPurpleDeep, size = 56.dp, iconSize = 28.dp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("All Caught Up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text("No overdue reminders, overspent budgets, or due recurring rules right now.", style = MaterialTheme.typography.bodySmall, color = InkSecondary, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+
+            items(overBudgets, key = { "b_${it.budget.id}" }) { bs ->
+                MilkyCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp), onClick = { vm.navigateMore(MoreRoute.BUDGETS) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiquidOrbIcon(Icons.Rounded.WarningAmber, if (bs.isOverspent) ExpenseRed else OrbOrangeCore, ExpenseRed, ExpenseRed, size = 40.dp, iconSize = 20.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (bs.isOverspent) "Budget Exceeded: ${bs.categoryName}" else "Budget Alert: ${bs.categoryName}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary
+                            )
+                            Text(
+                                "${Formatters.formatAmount(bs.spent, settings.currencySymbol, settings.numberFormat, showDecimals = false)} of ${Formatters.formatAmount(bs.budget.limitAmount, settings.currencySymbol, settings.numberFormat, showDecimals = false)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (bs.isOverspent) ExpenseRed else InkSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(dueReminders, key = { "r_${it.id}" }) { rem ->
+                MilkyCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp), onClick = { vm.navigateMore(MoreRoute.REMINDERS) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiquidOrbIcon(Icons.Rounded.Alarm, OrbOrangeCore, OrbOrangeCore, OrbOrangeDeep, size = 40.dp, iconSize = 20.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(rem.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text("Due ${Formatters.formatDate(rem.dateMillis, settings.dateFormat)} ${rem.timeText}", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        }
+                    }
+                }
+            }
+
+            items(dueRecurring, key = { "rec_${it.id}" }) { rule ->
+                MilkyCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp), onClick = { vm.navigateMore(MoreRoute.RECURRING) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiquidOrbIcon(Icons.Rounded.Repeat, OrbBlueCore, OrbBlueCore, OrbBlueCore, size = 40.dp, iconSize = 20.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Recurring Due: ${rule.title}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text("Scheduled ${Formatters.formatDate(rule.nextDueDateMillis, settings.dateFormat)}", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- ABOUT & HELP ----------
+@Composable
+fun AboutHelpScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
+    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    val context = LocalContext.current
+    MilkyCanvasBackground(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item { FeatureSubHeader(title = "About & Help", onBack = { vm.navigateMore(MoreRoute.HUB) }) }
+
+            item {
+                MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiquidOrbIcon(Icons.Rounded.AccountBalanceWallet, GlassPurpleCore, GlassPurpleCore, OrbPurpleDeep, size = 50.dp, iconSize = 26.dp, isCircle = false)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text("My Finance Manager", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text("Version 2.0 • Offline Personal Ledger", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        "A permanent, offline-first personal finance manager with double-entry balance consistency, Hysab Kytab migration, encrypted backups, calendar reminders, events, investments, and 12 financial reports.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LiquidGlassButton(
+                        text = "Invite Friends & Family",
+                        icon = Icons.Rounded.Share,
+                        onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "Track budgets, accounts, debts, and reports offline with My Finance Manager.")
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Share App"))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            item {
+                MilkyCard(cornerRadius = 20.dp) {
+                    Text("Quick Guide", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    listOf(
+                        "Transfers & ATM" to "Moving money between accounts (e.g., Bank to Cash) updates both balances without inflating income or expenses.",
+                        "People Tab" to "Use Pay, Receive, Lend, or Borrow in Add Transaction to keep personal debt balances separated from spending.",
+                        "Hysab Kytab Import" to "Open More → Migration Center to import ACTIVITIES, ACCOUNT, and CATEGORY Excel files with duplicate detection.",
+                        "Encrypted Backup" to "Export AES-256-GCM backups anytime from More → Backup & Restore."
+                    ).forEach { (q, a) ->
+                        Text(q, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = GlassPurpleCore)
+                        Text(a, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+    }
+}

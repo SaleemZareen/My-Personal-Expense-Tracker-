@@ -291,3 +291,40 @@ data class AccountReconciliationEntity(
     val reason: String,
     val reconciledAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "reminders", indices = [Index("dateMillis")])
+data class ReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val notes: String = "",
+    val amount: Double? = null,
+    val dateMillis: Long,
+    val timeText: String = "",
+    val isCompleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "events", indices = [Index("name")])
+data class EventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val budgetAmount: Double = 0.0,
+    val startDateMillis: Long = System.currentTimeMillis(),
+    val endDateMillis: Long = System.currentTimeMillis(),
+    val notes: String = "",
+    val isArchived: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "investments")
+data class InvestmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val assetType: String = "Stocks", // Stocks, Gold, Mutual Fund, Crypto, Property, Fixed Deposit
+    val investedAmount: Double = 0.0,
+    val currentValue: Double = 0.0,
+    val quantity: String = "",
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+

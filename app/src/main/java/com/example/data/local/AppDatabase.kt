@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -19,9 +21,12 @@ import androidx.room.RoomDatabase
         RecurringRuleEntity::class,
         ImportBatchEntity::class,
         RawImportRowEntity::class,
-        AccountReconciliationEntity::class
+        AccountReconciliationEntity::class,
+        ReminderEntity::class,
+        EventEntity::class,
+        InvestmentEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -35,8 +40,62 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recurringDao(): RecurringDao
     abstract fun importDao(): ImportDao
     abstract fun reconciliationDao(): ReconciliationDao
+    abstract fun reminderDao(): ReminderDao
+    abstract fun eventDao(): EventDao
+    abstract fun investmentDao(): InvestmentDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reminders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `amount` REAL,
+                        `dateMillis` INTEGER NOT NULL,
+                        `timeText` TEXT NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reminders_dateMillis` ON `reminders` (`dateMillis`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `budgetAmount` REAL NOT NULL,
+                        `startDateMillis` INTEGER NOT NULL,
+                        `endDateMillis` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_events_name` ON `events` (`name`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `investments` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `assetType` TEXT NOT NULL,
+                        `investedAmount` REAL NOT NULL,
+                        `currentValue` REAL NOT NULL,
+                        `quantity` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -46,9 +105,12 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "my_finance_manager.db"
-                ).build()
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
                     .also { INSTANCE = it }
             }
         }
     }
 }
+

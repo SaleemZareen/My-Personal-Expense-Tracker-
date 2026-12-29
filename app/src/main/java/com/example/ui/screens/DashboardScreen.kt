@@ -41,6 +41,7 @@ import com.example.util.PeriodFilter
 fun DashboardScreen(
     vm: FinanceViewModel,
     onOpenTransactionDetail: (TransactionEntity) -> Unit,
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val summary by vm.dashboardSummary.collectAsStateWithLifecycle()
@@ -49,6 +50,7 @@ fun DashboardScreen(
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val budgetStatuses by vm.budgetStatuses.collectAsStateWithLifecycle()
 
     val sym = settings.currencySymbol
     val fmt = settings.numberFormat
@@ -77,14 +79,24 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Raised porcelain squircle holding 3D water-filled purple wallet orb
+                    // Hamburger drawer menu button
+                    SkeuoIconButton(
+                        icon = Icons.Rounded.Menu,
+                        contentDescription = "Open menu",
+                        onClick = onOpenDrawer,
+                        tint = InkPrimary,
+                        visualSize = 48.dp,
+                        modifier = Modifier.testTag("header_drawer_button")
+                    )
+
+                    // Raised porcelain squircle holding privacy toggle orb
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
-                            .shadow(12.dp, RoundedCornerShape(19.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
-                            .clip(RoundedCornerShape(19.dp))
+                            .size(48.dp)
+                            .shadow(10.dp, RoundedCornerShape(16.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE7EBF7))))
-                            .border(1.5.dp, Color.White, RoundedCornerShape(19.dp))
+                            .border(1.5.dp, Color.White, RoundedCornerShape(16.dp))
                             .clickable { vm.toggleHideBalances() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -93,8 +105,8 @@ fun DashboardScreen(
                             lightColor = OrbPurpleLight,
                             coreColor = OrbPurpleCore,
                             deepColor = OrbPurpleDeep,
-                            size = 42.dp,
-                            iconSize = 22.dp,
+                            size = 38.dp,
+                            iconSize = 19.dp,
                             isCircle = false,
                             contentDescription = "Toggle privacy"
                         )
@@ -181,29 +193,47 @@ fun DashboardScreen(
                 }
             }
 
-            // 2. Hero Total Balance Cast-Porcelain Card (exact sculpted wave + vertical divider layout)
+            // 2. Hero "What You Have" Card with 2x3 Account Balance Quick Grid + Add tile (PDF p.7)
             item {
+                val activeAccs = accounts.filter { !it.isArchived }.sortedByDescending { it.currentBalance }.take(6)
                 MilkyCard(
                     cornerRadius = 24.dp,
                     elevation = 14.dp,
                     showGlossSwoosh = true,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "What You Have",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = InkPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { vm.selectTab(MainTab.ACCOUNTS) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("All Accounts", style = MaterialTheme.typography.labelSmall, color = GlassPurpleCore, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = GlassPurpleCore, modifier = Modifier.size(16.dp))
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1.6f)) {
-                            Text(
-                                text = "Total Balance",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    color = InkPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp
-                                )
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                             AmountText(
                                 text = Formatters.formatAmount(summary.totalAvailableBalance, sym, fmt, showDecimals = false, hidden = hide),
                                 color = InkPrimary,
@@ -212,12 +242,11 @@ fun DashboardScreen(
                             )
                         }
 
-                        // Vertical recessed molded divider
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 12.dp)
+                                .padding(horizontal = 10.dp)
                                 .width(1.5.dp)
-                                .height(48.dp)
+                                .height(42.dp)
                                 .background(Brush.verticalGradient(listOf(Color(0xFFCDD3E7), Color.White)))
                         )
 
@@ -245,6 +274,75 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(color = InkMuted),
                                 maxLines = 1
                             )
+                        }
+                    }
+
+                    if (activeAccs.isNotEmpty() || true) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        val tiles = activeAccs.chunked(3)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tiles.forEach { rowItems ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rowItems.forEach { acc ->
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F8FC))))
+                                                .border(1.dp, Color(0xFFDDE3EF), RoundedCornerShape(14.dp))
+                                                .clickable { vm.selectTab(MainTab.ACCOUNTS) }
+                                                .padding(horizontal = 9.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(acc.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                if (hide) "••••" else Formatters.formatCompactAmount(acc.currentBalance, sym),
+                                                fontFamily = NumericFontFamily,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (acc.currentBalance >= 0) GlassPurpleCore else ExpenseRed,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    repeat(3 - rowItems.size) {
+                                        if (it == 0 && activeAccs.size < 6) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(48.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(Color.White)
+                                                    .border(1.dp, Color(0xFFDDE3EF), RoundedCornerShape(14.dp))
+                                                    .clickable { vm.selectTab(MainTab.ACCOUNTS) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.Add, contentDescription = "Add account", tint = GlassPurpleCore)
+                                            }
+                                        } else {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                            if (activeAccs.isEmpty() || activeAccs.size == 6 || activeAccs.size == 3) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White)
+                                            .border(1.dp, Color(0xFFDDE3EF), RoundedCornerShape(14.dp))
+                                            .clickable { vm.selectTab(MainTab.ACCOUNTS) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "Add account", tint = GlassPurpleCore)
+                                    }
+                                    Spacer(modifier = Modifier.weight(2f))
+                                }
+                            }
                         }
                     }
                 }
@@ -380,6 +478,24 @@ fun DashboardScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     CategoryDonutChart(summary.categorySlices, sym, fmt)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { vm.selectTab(MainTab.REPORTS) }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Expense Details",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GlassPurpleCore,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = GlassPurpleCore, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
@@ -535,12 +651,61 @@ fun DashboardScreen(
                             CompactOrbTransactionRow(
                                 tx = tx,
                                 accountName = accMap[tx.accountId]?.name ?: "Account",
+                                toAccountName = tx.toAccountId?.let { accMap[it]?.name },
                                 category = tx.categoryId?.let { catMap[it] },
                                 currencySymbol = sym,
                                 numberFormat = fmt,
                                 dateFormat = settings.dateFormat,
                                 hideBalances = hide,
                                 onClick = { onOpenTransactionDetail(tx) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6b. "Your Budget" Card with CREATE button (PDF p.8)
+            item {
+                MilkyCard(cornerRadius = 24.dp, elevation = 12.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Your Budget", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
+                        SkeuoButton(
+                            text = "CREATE",
+                            icon = Icons.Rounded.Add,
+                            tint = GlassPurpleCore,
+                            height = 36.dp,
+                            cornerRadius = 16.dp,
+                            onClick = { vm.navigateMore(MoreRoute.BUDGETS) }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (budgetStatuses.isEmpty()) {
+                        Text(
+                            "Plan monthly limits for categories like Food, Grocery, or Bills and track progress live here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary
+                        )
+                    } else {
+                        budgetStatuses.take(3).forEachIndexed { idx, bs ->
+                            if (idx > 0) Spacer(modifier = Modifier.height(10.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(bs.categoryName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                Text(
+                                    "${Formatters.formatCompactAmount(bs.spent, sym)} / ${Formatters.formatCompactAmount(bs.budget.limitAmount, sym)}",
+                                    fontFamily = NumericFontFamily,
+                                    fontSize = 11.sp,
+                                    color = if (bs.isOverspent) ExpenseRed else InkSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SkeuoProgressBar(
+                                progress = bs.progress.coerceIn(0f, 1f),
+                                colorStart = if (bs.isOverspent) Color(0xFFF6E8EA) else Color(0xFFECEFF6),
+                                colorEnd = if (bs.isOverspent) ExpenseRed else GlassPurpleCore
                             )
                         }
                     }
@@ -740,6 +905,7 @@ private fun SculptedQuickTile(
 private fun CompactOrbTransactionRow(
     tx: TransactionEntity,
     accountName: String,
+    toAccountName: String?,
     category: CategoryEntity?,
     currencySymbol: String,
     numberFormat: String,
@@ -767,17 +933,30 @@ private fun CompactOrbTransactionRow(
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = tx.description.ifBlank { category?.name ?: TransactionType.label(tx.type) },
+                text = if (tx.type == TransactionType.TRANSFER) "Transfer" else category?.name ?: TransactionType.label(tx.type),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = InkPrimary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val routeLabel = if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) {
+                "$accountName > $toAccountName"
+            } else {
+                "$accountName • ${Formatters.formatDate(tx.dateMillis, dateFormat)}"
+            }
             Text(
-                text = "${Formatters.formatDate(tx.dateMillis, dateFormat)} • ${category?.name ?: accountName}",
+                text = routeLabel,
                 style = MaterialTheme.typography.bodySmall.copy(color = InkMuted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (tx.description.isNotBlank() && !tx.description.equals(category?.name, ignoreCase = true)) {
+                Text(
+                    text = tx.description,
+                    style = MaterialTheme.typography.labelSmall.copy(color = InkSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Spacer(modifier = Modifier.width(8.dp))
         AmountText(

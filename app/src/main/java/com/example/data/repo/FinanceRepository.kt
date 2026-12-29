@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.example.data.local.*
 import com.example.util.Formatters
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Calendar
@@ -38,31 +39,140 @@ class FinanceRepository(
     val recurringRules: Flow<List<RecurringRuleEntity>> = db.recurringDao().observeAll()
     val importBatches: Flow<List<ImportBatchEntity>> = db.importDao().observeBatches()
     val reconciliations: Flow<List<AccountReconciliationEntity>> = db.reconciliationDao().observeAll()
+    val reminders: Flow<List<ReminderEntity>> = db.reminderDao().observeAll()
+    val events: Flow<List<EventEntity>> = db.eventDao().observeAll()
+    val investments: Flow<List<InvestmentEntity>> = db.investmentDao().observeAll()
     val settings: Flow<UserSettings> = preferences.settings
 
-    suspend fun ensureStarterCategoriesIfEmpty() {
-        if (db.categoryDao().getAll().isNotEmpty()) return
+    suspend fun ensureStarterAccountsIfEmpty() = db.withTransaction {
+        if (db.accountDao().getAll().isNotEmpty()) return@withTransaction
+        val currency = preferences.settings.first().currencyCode.ifBlank { "PKR" }
         val defaults = listOf(
-            CategoryEntity(name = "Salary", type = CategoryType.INCOME, iconKey = "payments", colorHex = "#15803D"),
-            CategoryEntity(name = "Freelance & Bonus", type = CategoryType.INCOME, iconKey = "work", colorHex = "#16A34A"),
-            CategoryEntity(name = "Business Income", type = CategoryType.INCOME, iconKey = "store", colorHex = "#0D9488"),
-            CategoryEntity(name = "Dividends & Profit", type = CategoryType.INCOME, iconKey = "trending_up", colorHex = "#059669"),
-            CategoryEntity(name = "Other Income", type = CategoryType.INCOME, iconKey = "add_card", colorHex = "#10B981"),
-
-            CategoryEntity(name = "Groceries & Food", type = CategoryType.EXPENSE, iconKey = "shopping_basket", colorHex = "#C82828"),
-            CategoryEntity(name = "Dining & Tea", type = CategoryType.EXPENSE, iconKey = "restaurant", colorHex = "#DC2626"),
-            CategoryEntity(name = "Utilities & Bills", type = CategoryType.EXPENSE, iconKey = "bolt", colorHex = "#EA580C"),
-            CategoryEntity(name = "Rent & Housing", type = CategoryType.EXPENSE, iconKey = "home", colorHex = "#7C3AED"),
-            CategoryEntity(name = "Fuel & Transport", type = CategoryType.EXPENSE, iconKey = "directions_car", colorHex = "#2563EB"),
-            CategoryEntity(name = "Healthcare", type = CategoryType.EXPENSE, iconKey = "local_hospital", colorHex = "#E11D48"),
-            CategoryEntity(name = "Education", type = CategoryType.EXPENSE, iconKey = "school", colorHex = "#4F46E5"),
-            CategoryEntity(name = "Shopping", type = CategoryType.EXPENSE, iconKey = "shopping_bag", colorHex = "#9333EA"),
-            CategoryEntity(name = "Family & Charity", type = CategoryType.EXPENSE, iconKey = "volunteer_activism", colorHex = "#D97706"),
-            CategoryEntity(name = "Subscriptions", type = CategoryType.EXPENSE, iconKey = "subscriptions", colorHex = "#6366F1"),
-            CategoryEntity(name = "Travel", type = CategoryType.EXPENSE, iconKey = "flight", colorHex = "#0284C7"),
-            CategoryEntity(name = "Miscellaneous", type = CategoryType.EXPENSE, iconKey = "receipt_long", colorHex = "#64748B")
+            AccountEntity(name = "Cash", type = AccountType.CASH, openingBalance = 0.0, currentBalance = 0.0, currency = currency, notes = "Cash in hand"),
+            AccountEntity(name = "Savings", type = AccountType.SAVINGS, openingBalance = 0.0, currentBalance = 0.0, currency = currency, notes = "Savings vault"),
+            AccountEntity(name = "Bank Account", type = AccountType.BANK, openingBalance = 0.0, currentBalance = 0.0, currency = currency, notes = "Primary bank account"),
+            AccountEntity(name = "Mobile Wallet", type = AccountType.MOBILE_WALLET, openingBalance = 0.0, currentBalance = 0.0, currency = currency, notes = "EasyPaisa / JazzCash / Nayapay"),
+            AccountEntity(name = "Credit Card", type = AccountType.CREDIT_CARD, openingBalance = 0.0, currentBalance = 0.0, currency = currency, notes = "Card account")
         )
-        db.categoryDao().insertAll(defaults)
+        defaults.forEach { db.accountDao().insert(it) }
+    }
+
+    suspend fun ensureStarterCategoriesIfEmpty() = ensureStarterCategoriesSynced()
+
+    suspend fun ensureStarterCategoriesSynced() = db.withTransaction {
+        val existingAll = db.categoryDao().getAll()
+        val topLevelMap = existingAll
+            .filter { it.parentId == null }
+            .associateBy { "${it.type}::${it.name.trim().lowercase()}" }
+            .toMutableMap()
+
+        val parentDefaults = listOf(
+            // Income categories (matching PDF p.15-16)
+            CategoryEntity(name = "Salary", type = CategoryType.INCOME, iconKey = "payments", colorHex = "#1E7850"),
+            CategoryEntity(name = "Other Income", type = CategoryType.INCOME, iconKey = "add_card", colorHex = "#1E7850"),
+            CategoryEntity(name = "Gifts Received", type = CategoryType.INCOME, iconKey = "card_giftcard", colorHex = "#4F5D8C"),
+            CategoryEntity(name = "Investment", type = CategoryType.INCOME, iconKey = "trending_up", colorHex = "#2C7A7B"),
+            CategoryEntity(name = "Allowance", type = CategoryType.INCOME, iconKey = "wallet", colorHex = "#1E7850"),
+            CategoryEntity(name = "Business Income/Profit", type = CategoryType.INCOME, iconKey = "store", colorHex = "#2C7A7B"),
+            CategoryEntity(name = "Transport Income", type = CategoryType.INCOME, iconKey = "directions_car", colorHex = "#4F5D8C"),
+            CategoryEntity(name = "Commission", type = CategoryType.INCOME, iconKey = "percent", colorHex = "#1E7850"),
+            CategoryEntity(name = "Pension", type = CategoryType.INCOME, iconKey = "payments", colorHex = "#5E569E"),
+            CategoryEntity(name = "Pocket Money", type = CategoryType.INCOME, iconKey = "wallet", colorHex = "#8A6A3A"),
+            CategoryEntity(name = "Tutoring Income", type = CategoryType.INCOME, iconKey = "school", colorHex = "#4F5D8C"),
+            CategoryEntity(name = "Loan Received", type = CategoryType.INCOME, iconKey = "handshake", colorHex = "#5E569E"),
+            CategoryEntity(name = "Bonus", type = CategoryType.INCOME, iconKey = "star", colorHex = "#1E7850"),
+            CategoryEntity(name = "Freelance", type = CategoryType.INCOME, iconKey = "laptop", colorHex = "#4F5D8C"),
+            CategoryEntity(name = "Rent Received", type = CategoryType.INCOME, iconKey = "real_estate", colorHex = "#2C7A7B"),
+            CategoryEntity(name = "Savings", type = CategoryType.INCOME, iconKey = "savings", colorHex = "#5E569E"),
+
+            // Expense categories (matching PDF p.3-4)
+            CategoryEntity(name = "Personal", type = CategoryType.EXPENSE, iconKey = "person", colorHex = "#5E569E"),
+            CategoryEntity(name = "Food & Drink", type = CategoryType.EXPENSE, iconKey = "restaurant", colorHex = "#B43A44"),
+            CategoryEntity(name = "Transport", type = CategoryType.EXPENSE, iconKey = "directions_car", colorHex = "#4F5D8C"),
+            CategoryEntity(name = "Grocery", type = CategoryType.EXPENSE, iconKey = "shopping_basket", colorHex = "#B43A44"),
+            CategoryEntity(name = "Travel", type = CategoryType.EXPENSE, iconKey = "flight", colorHex = "#486581"),
+            CategoryEntity(name = "Entertainment", type = CategoryType.EXPENSE, iconKey = "confirmation_number", colorHex = "#6B6380"),
+            CategoryEntity(name = "Fuel & Maintenance", type = CategoryType.EXPENSE, iconKey = "local_gas_station", colorHex = "#8A6A3A"),
+            CategoryEntity(name = "Bills & Utilities", type = CategoryType.EXPENSE, iconKey = "bolt", colorHex = "#8A6A3A"),
+            CategoryEntity(name = "Medical", type = CategoryType.EXPENSE, iconKey = "local_hospital", colorHex = "#B43A44"),
+            CategoryEntity(name = "Shopping", type = CategoryType.EXPENSE, iconKey = "shopping_bag", colorHex = "#5E569E"),
+            CategoryEntity(name = "Education", type = CategoryType.EXPENSE, iconKey = "school", colorHex = "#39446B"),
+            CategoryEntity(name = "Office", type = CategoryType.EXPENSE, iconKey = "work", colorHex = "#525668"),
+            CategoryEntity(name = "Home", type = CategoryType.EXPENSE, iconKey = "home", colorHex = "#5E569E"),
+            CategoryEntity(name = "Rent Paid", type = CategoryType.EXPENSE, iconKey = "real_estate", colorHex = "#5E569E"),
+            CategoryEntity(name = "Loan Paid", type = CategoryType.EXPENSE, iconKey = "handshake", colorHex = "#8F2A33"),
+            CategoryEntity(name = "Donations/Charity", type = CategoryType.EXPENSE, iconKey = "volunteer_activism", colorHex = "#2C7A7B"),
+            CategoryEntity(name = "Gifts", type = CategoryType.EXPENSE, iconKey = "card_giftcard", colorHex = "#6B6380"),
+            CategoryEntity(name = "Family", type = CategoryType.EXPENSE, iconKey = "groups", colorHex = "#4F5D8C"),
+            CategoryEntity(name = "Health & Fitness", type = CategoryType.EXPENSE, iconKey = "fitness_center", colorHex = "#1E7850"),
+            CategoryEntity(name = "Wedding", type = CategoryType.EXPENSE, iconKey = "celebration", colorHex = "#5E569E"),
+            CategoryEntity(name = "Mobile", type = CategoryType.EXPENSE, iconKey = "phone_android", colorHex = "#486581"),
+            CategoryEntity(name = "Electronics", type = CategoryType.EXPENSE, iconKey = "devices", colorHex = "#525668"),
+            CategoryEntity(name = "Other Expenses", type = CategoryType.EXPENSE, iconKey = "receipt_long", colorHex = "#64748B")
+        )
+
+        for (cat in parentDefaults) {
+            val key = "${cat.type}::${cat.name.trim().lowercase()}"
+            if (!topLevelMap.containsKey(key)) {
+                val id = db.categoryDao().insert(cat)
+                topLevelMap[key] = cat.copy(id = id)
+            }
+        }
+
+        // Default subcategories under parent Expense & Income categories
+        val existingSubKeys = existingAll
+            .filter { it.parentId != null }
+            .map { "${it.type}::${it.parentId}::${it.name.trim().lowercase()}" }
+            .toMutableSet()
+
+        val subcategoryMap = mapOf(
+            "${CategoryType.EXPENSE}::personal" to listOf("Grooming", "Haircut", "Laundry", "Self Care"),
+            "${CategoryType.EXPENSE}::food & drink" to listOf("Restaurant", "Fast Food", "Tea & Coffee", "Snacks"),
+            "${CategoryType.EXPENSE}::transport" to listOf("Ride Hailing", "Taxi / Rickshaw", "Bus / Train", "Parking"),
+            "${CategoryType.EXPENSE}::grocery" to listOf("Vegetables & Fruits", "Dairy & Bakery", "Meat & Poultry", "Household Items"),
+            "${CategoryType.EXPENSE}::travel" to listOf("Flight / Ticket", "Hotel", "Sightseeing", "Meals"),
+            "${CategoryType.EXPENSE}::entertainment" to listOf("Movies", "Streaming", "Games", "Outings"),
+            "${CategoryType.EXPENSE}::fuel & maintenance" to listOf("Petrol", "Diesel", "Oil Change", "Service & Repair"),
+            "${CategoryType.EXPENSE}::bills & utilities" to listOf("Electricity", "Gas", "Water", "Internet", "TV / Cable"),
+            "${CategoryType.EXPENSE}::medical" to listOf("Doctor Fee", "Medicines", "Lab Tests", "Hospital"),
+            "${CategoryType.EXPENSE}::shopping" to listOf("Clothes", "Shoes", "Accessories", "Online Order"),
+            "${CategoryType.EXPENSE}::education" to listOf("Tuition Fee", "Books", "Stationery", "Courses"),
+            "${CategoryType.EXPENSE}::office" to listOf("Supplies", "Printing", "Commute", "Lunch"),
+            "${CategoryType.EXPENSE}::home" to listOf("Repairs", "Furniture", "Cleaning", "Kitchen"),
+            "${CategoryType.EXPENSE}::rent paid" to listOf("House Rent", "Shop Rent", "Office Rent"),
+            "${CategoryType.EXPENSE}::donations/charity" to listOf("Zakat", "Sadqah", "Charity"),
+            "${CategoryType.EXPENSE}::family" to listOf("Parents", "Kids", "Household Support"),
+            "${CategoryType.EXPENSE}::health & fitness" to listOf("Gym", "Sports", "Supplements"),
+            "${CategoryType.EXPENSE}::mobile" to listOf("Mobile Load", "Data Package", "Accessories"),
+            "${CategoryType.EXPENSE}::electronics" to listOf("Phone", "Laptop", "Appliances", "Repair"),
+            "${CategoryType.INCOME}::salary" to listOf("Monthly Salary", "Overtime", "Allowances"),
+            "${CategoryType.INCOME}::business income/profit" to listOf("Sales", "Profit Share", "Consulting"),
+            "${CategoryType.INCOME}::investment" to listOf("Dividend", "Capital Gain", "Mutual Fund"),
+            "${CategoryType.INCOME}::freelance" to listOf("Project Payment", "Retainer", "Hourly Work"),
+            "${CategoryType.INCOME}::rent received" to listOf("House Rent", "Shop Rent", "Office Rent")
+        )
+
+        val subsToInsert = mutableListOf<CategoryEntity>()
+        subcategoryMap.forEach { (parentKey, children) ->
+            val parent = topLevelMap[parentKey] ?: return@forEach
+            children.forEach { childName ->
+                val subKey = "${parent.type}::${parent.id}::${childName.lowercase()}"
+                if (existingSubKeys.add(subKey)) {
+                    subsToInsert.add(
+                        CategoryEntity(
+                            name = childName,
+                            parentId = parent.id,
+                            type = parent.type,
+                            iconKey = parent.iconKey,
+                            colorHex = parent.colorHex
+                        )
+                    )
+                }
+            }
+        }
+        if (subsToInsert.isNotEmpty()) {
+            db.categoryDao().insertAll(subsToInsert)
+        }
         preferences.markSeededDefaults()
     }
 
@@ -706,6 +816,22 @@ class FinanceRepository(
         db.accountDao().deleteDemoData()
     }
 
+    // ---- Reminders ----
+    suspend fun saveReminder(reminder: ReminderEntity): Long = db.reminderDao().insert(reminder)
+    suspend fun toggleReminderDone(reminder: ReminderEntity) {
+        db.reminderDao().update(reminder.copy(isCompleted = !reminder.isCompleted))
+    }
+    suspend fun deleteReminder(reminder: ReminderEntity) = db.reminderDao().delete(reminder)
+
+    // ---- Events ----
+    suspend fun saveEvent(event: EventEntity): Long = db.eventDao().insert(event)
+    suspend fun deleteEvent(event: EventEntity) = db.eventDao().delete(event)
+
+    // ---- Investments ----
+    suspend fun saveInvestment(investment: InvestmentEntity): Long =
+        db.investmentDao().insert(investment.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun deleteInvestment(investment: InvestmentEntity) = db.investmentDao().delete(investment)
+
     suspend fun clearAllUserData() = db.withTransaction {
         db.transactionDao().deleteAll()
         db.budgetDao().deleteAll()
@@ -716,11 +842,16 @@ class FinanceRepository(
         db.contactDao().deleteAll()
         db.recurringDao().deleteAll()
         db.reconciliationDao().deleteAll()
+        db.reminderDao().deleteAll()
+        db.eventDao().deleteAll()
+        db.investmentDao().deleteAll()
         db.importDao().deleteAllRawRows()
         db.importDao().deleteAllBatches()
         db.accountDao().deleteAll()
         db.categoryDao().deleteAll()
         preferences.setDemoMode(false)
-        ensureStarterCategoriesIfEmpty()
+        ensureStarterCategoriesSynced()
+        ensureStarterAccountsIfEmpty()
     }
 }
+

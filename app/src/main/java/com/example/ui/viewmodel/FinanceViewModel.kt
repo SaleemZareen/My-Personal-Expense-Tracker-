@@ -41,9 +41,15 @@ enum class MoreRoute(val title: String) {
     DEBTS("Debts & Lending"),
     RECURRING("Recurring Rules"),
     CONTACTS("Contacts"),
+    REMINDERS("Reminders"),
+    EVENTS("Events"),
+    INVESTMENTS("Investments"),
+    TRAVEL_MODE("Travel Mode"),
+    NOTIFICATIONS("Notifications"),
     MIGRATION("Migration Center"),
     BACKUP("Backup & Restore"),
-    SETTINGS("Settings")
+    SETTINGS("Settings"),
+    ABOUT("About & Help")
 }
 
 data class DashboardSummary(
@@ -126,6 +132,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     val reconciliations: StateFlow<List<AccountReconciliationEntity>> = repo.reconciliations.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
+    val reminders: StateFlow<List<ReminderEntity>> = repo.reminders.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+    val events: StateFlow<List<EventEntity>> = repo.events.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+    val investments: StateFlow<List<InvestmentEntity>> = repo.investments.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
 
     // Navigation & UI state
     private val _selectedTab = MutableStateFlow(MainTab.HOME)
@@ -162,13 +177,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
-    // Quick Add modal trigger
+    // Quick Add modal trigger (also supports "PEOPLE" and "ATM" shortcut presets)
     private val _quickAddType = MutableStateFlow<String?>(null)
     val quickAddType: StateFlow<String?> = _quickAddType.asStateFlow()
 
+    private val _quickAddIsAtm = MutableStateFlow(false)
+    val quickAddIsAtm: StateFlow<Boolean> = _quickAddIsAtm.asStateFlow()
+
     init {
         viewModelScope.launch {
-            repo.ensureStarterCategoriesIfEmpty()
+            repo.ensureStarterCategoriesSynced()
+            repo.ensureStarterAccountsIfEmpty()
             val s = preferences.settings.first()
             if (s.pinHash.isNotBlank()) _isUnlocked.value = false
         }
@@ -371,12 +390,21 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         _txFilter.value = transform(_txFilter.value)
     }
 
-    fun openQuickAdd(type: String) {
+    fun openQuickAdd(type: String, isAtmPreset: Boolean = false) {
+        _quickAddIsAtm.value = isAtmPreset
         _quickAddType.value = type
     }
 
     fun dismissQuickAdd() {
         _quickAddType.value = null
+        _quickAddIsAtm.value = false
+    }
+
+    fun selectMonth(year: Int, monthZeroBased: Int) {
+        val range = Formatters.monthDateRange(year, monthZeroBased)
+        _customStartMillis.value = range.startMillis
+        _customEndMillis.value = range.endMillis
+        _selectedPeriod.value = PeriodFilter.CUSTOM
     }
 
     fun notify(msg: String) {
@@ -578,6 +606,150 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // ---- Reminders, Events & Investments ----
+    fun saveReminder(reminder: ReminderEntity) {
+        viewModelScope.launch {
+            repo.saveReminder(reminder)
+            notify("Reminder saved")
+        }
+    }
+
+    fun toggleReminderDone(reminder: ReminderEntity) {
+        viewModelScope.launch { repo.toggleReminderDone(reminder) }
+    }
+
+    fun deleteReminder(reminder: ReminderEntity) {
+        viewModelScope.launch {
+            repo.deleteReminder(reminder)
+            notify("Reminder deleted")
+        }
+    }
+
+    fun saveEvent(event: EventEntity) {
+        viewModelScope.launch {
+            repo.saveEvent(event)
+            notify("Event saved")
+        }
+    }
+
+    fun deleteEvent(event: EventEntity) {
+        viewModelScope.launch {
+            repo.deleteEvent(event)
+            notify("Event removed")
+        }
+    }
+
+    fun saveInvestment(investment: InvestmentEntity) {
+        viewModelScope.launch {
+            repo.saveInvestment(investment)
+            notify("Investment saved")
+        }
+    }
+
+    fun deleteInvestment(investment: InvestmentEntity) {
+        viewModelScope.launch {
+            repo.deleteInvestment(investment)
+            notify("Investment removed")
+        }
+    }
+
+    fun recordPeopleAction(
+        action: String, // PAY, RECEIVE, LEND, BORROW
+        amount: Double,
+        accountId: Long,
+        personName: String,
+        contactId: Long?,
+        description: String,
+        dateMillis: Long
+    ) {
+        viewModelScope.launch {
+            try {
+                val resolvedContactId = contactId ?: contacts.value.firstOrNull {
+                    it.name.equals(personName.trim(), ignoreCase = true)
+                }?.id ?: repo.saveContact(ContactEntity(name = personName.trim()))
+
+                when (action) {
+                    "LEND" -> {
+                        repo.saveDebt(
+                            DebtRecordEntity(
+                                contactId = resolvedContactId,
+                                personName = personName.trim(),
+                                direction = DebtDirection.OWED_TO_ME,
+                                principalAmount = amount,
+                                description = description.ifBlank { "Lent to ${personName.trim()}" },
+                                createdAt = dateMillis
+                            ),
+                            accountId = accountId
+                        )
+                        notify("Lent to ${personName.trim()}")
+                    }
+                    "BORROW" -> {
+                        repo.saveDebt(
+                            DebtRecordEntity(
+                                contactId = resolvedContactId,
+                                personName = personName.trim(),
+                                direction = DebtDirection.I_OWE,
+                                principalAmount = amount,
+                                description = description.ifBlank { "Borrowed from ${personName.trim()}" },
+                                createdAt = dateMillis
+                            ),
+                            accountId = accountId
+                        )
+                        notify("Borrowed from ${personName.trim()}")
+                    }
+                    "PAY" -> {
+                        val openDebt = debts.value.firstOrNull {
+                            !it.isSettled && it.direction == DebtDirection.I_OWE &&
+                                it.personName.equals(personName.trim(), ignoreCase = true)
+                        }
+                        if (openDebt != null) {
+                            repo.recordDebtRepayment(openDebt.id, amount, accountId, description)
+                            notify("Repayment paid to ${personName.trim()}")
+                        } else {
+                            repo.saveDebt(
+                                DebtRecordEntity(
+                                    contactId = resolvedContactId,
+                                    personName = personName.trim(),
+                                    direction = DebtDirection.OWED_TO_ME,
+                                    principalAmount = amount,
+                                    description = description.ifBlank { "Paid to ${personName.trim()}" },
+                                    createdAt = dateMillis
+                                ),
+                                accountId = accountId
+                            )
+                            notify("Payment recorded for ${personName.trim()}")
+                        }
+                    }
+                    "RECEIVE" -> {
+                        val openDebt = debts.value.firstOrNull {
+                            !it.isSettled && it.direction == DebtDirection.OWED_TO_ME &&
+                                it.personName.equals(personName.trim(), ignoreCase = true)
+                        }
+                        if (openDebt != null) {
+                            repo.recordDebtRepayment(openDebt.id, amount, accountId, description)
+                            notify("Received from ${personName.trim()}")
+                        } else {
+                            repo.saveDebt(
+                                DebtRecordEntity(
+                                    contactId = resolvedContactId,
+                                    personName = personName.trim(),
+                                    direction = DebtDirection.I_OWE,
+                                    principalAmount = amount,
+                                    description = description.ifBlank { "Received from ${personName.trim()}" },
+                                    createdAt = dateMillis
+                                ),
+                                accountId = accountId
+                            )
+                            notify("Receipt recorded from ${personName.trim()}")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                notify("Could not record: ${e.message}")
+            }
+        }
+    }
+
     // ---- Hysab Kytab Migration ----
     fun parseImportFile(uri: Uri, fileName: String) {
         viewModelScope.launch {
@@ -753,6 +925,24 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         if (ok) _isUnlocked.value = true
         return ok
     }
+    fun setProfile(name: String, email: String) {
+        viewModelScope.launch { preferences.setProfile(name, email); notify("Profile updated") }
+    }
+    fun setFinancialYearStartMonth(month: Int) {
+        viewModelScope.launch { preferences.setFinancialYearStartMonth(month); notify("Financial year updated") }
+    }
+    fun setCountryCode(code: String) {
+        viewModelScope.launch { preferences.setCountryCode(code); notify("Country set to $code") }
+    }
+    fun setDecimalPlaces(places: Int) {
+        viewModelScope.launch { preferences.setDecimalPlaces(places); notify("Decimal places set to $places") }
+    }
+    fun setTravelMode(enabled: Boolean, currencyCode: String, currencySymbol: String, exchangeRate: Double, location: String) {
+        viewModelScope.launch {
+            preferences.setTravelMode(enabled, currencyCode, currencySymbol, exchangeRate, location)
+            notify(if (enabled) "Travel Mode ON ($currencyCode)" else "Travel Mode OFF")
+        }
+    }
     fun clearAllData() {
         viewModelScope.launch {
             repo.clearAllUserData()
@@ -760,3 +950,4 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 }
+
