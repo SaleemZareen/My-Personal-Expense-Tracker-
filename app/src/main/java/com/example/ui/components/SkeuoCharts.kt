@@ -506,3 +506,459 @@ fun AccountDistributionBar(
         }
     }
 }
+
+/**
+ * Sculpted horizontal ranked progress bar chart for comparing top categories or items.
+ */
+@Composable
+fun HorizontalRankedBarChart(
+    items: List<CategorySliceDatum>,
+    currencySymbol: String,
+    accentColor: Color = GlassPurpleCore,
+    modifier: Modifier = Modifier
+) {
+    val positive = items.filter { it.amount > 0.0 }.sortedByDescending { it.amount }.take(6)
+    val total = positive.sumOf { it.amount }
+    if (positive.isEmpty() || total <= 0.0) {
+        Box(
+            modifier = modifier.fillMaxWidth().height(110.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Record transactions to view ranked breakdown",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted
+            )
+        }
+        return
+    }
+
+    val maxAmount = positive.maxOf { it.amount }.coerceAtLeast(1.0)
+    var selectedIdx by remember(positive) { mutableIntStateOf(0) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        positive.forEachIndexed { idx, item ->
+            val isSelected = idx == selectedIdx
+            val ratio = (item.amount / maxAmount).toFloat().coerceIn(0.05f, 1f)
+            val pct = (item.amount / total * 100.0).toInt()
+            val barTint = if (item.color != Color.Transparent) item.color else accentColor
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isSelected) Color(0xFFF6F8FC) else Color.Transparent)
+                    .border(
+                        width = if (isSelected) 1.dp else 0.dp,
+                        color = if (isSelected) PearlRim else Color.Transparent,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .clickable { selectedIdx = idx }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .shadow(3.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF1F4F9))))
+                            .border(0.9.dp, if (isSelected) barTint.copy(alpha = 0.55f) else PearlBorderSubtle, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${idx + 1}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) barTint else InkSecondary
+                            )
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = item.categoryName,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) InkPrimary else InkSecondary,
+                            shadow = raisedTextShadow(1.6f)
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "$pct%",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = barTint,
+                            fontFamily = NumericFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = Formatters.formatCompactAmount(item.amount, currencySymbol),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = InkPrimary,
+                            fontFamily = NumericFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(12.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color(0xFFEDF0F6), Color(0xFFFFFFFF))))
+                        .border(0.9.dp, SoftWellBorder, CircleShape)
+                        .padding(1.5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(ratio)
+                            .shadow(2.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White,
+                                        barTint.copy(alpha = if (isSelected) 0.28f else 0.18f),
+                                        barTint.copy(alpha = if (isSelected) 0.42f else 0.28f)
+                                    )
+                                )
+                            )
+                            .border(0.9.dp, barTint.copy(alpha = if (isSelected) 0.65f else 0.42f), CircleShape)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Diverging surplus vs deficit net cash-flow bar chart centered around a zero baseline.
+ */
+@Composable
+fun CashFlowDivergingBarChart(
+    data: List<MonthlyBarDatum>,
+    currencySymbol: String,
+    modifier: Modifier = Modifier
+) {
+    if (data.isEmpty() || data.all { it.income == 0.0 && it.expense == 0.0 }) {
+        Box(
+            modifier = modifier.fillMaxWidth().height(140.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Record income and expenses to view net surplus or deficit",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted
+            )
+        }
+        return
+    }
+
+    val netValues = remember(data) { data.map { it.income - it.expense } }
+    val maxAbs = max(1.0, netValues.maxOf { kotlin.math.abs(it) })
+    var selectedIdx by remember(data) { mutableIntStateOf(data.lastIndex) }
+    val active = data.getOrNull(selectedIdx) ?: data.last()
+    val activeNet = active.income - active.expense
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFF1F3F8), Color(0xFFFCFDFF))))
+                .border(1.dp, SoftWellBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(active.label, style = MaterialTheme.typography.labelLarge, color = InkPrimary)
+            Text(
+                text = (if (activeNet >= 0) "Surplus +" else "Deficit -") +
+                    Formatters.formatCompactAmount(kotlin.math.abs(activeNet), currencySymbol),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = if (activeNet >= 0) IncomeGreen else ExpenseRed,
+                    fontFamily = NumericFontFamily,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(152.dp)) {
+            // Subtle horizontal zero baseline
+            Canvas(modifier = Modifier.fillMaxSize().padding(bottom = 22.dp)) {
+                val midY = size.height / 2f
+                drawLine(
+                    color = Color(0xFFD7DCE6),
+                    start = Offset(0f, midY),
+                    end = Offset(size.width, midY),
+                    strokeWidth = 1.4.dp.toPx()
+                )
+                drawLine(
+                    color = Color(0xFFECEFF5),
+                    start = Offset(0f, midY * 0.45f),
+                    end = Offset(size.width, midY * 0.45f),
+                    strokeWidth = 0.8.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                )
+                drawLine(
+                    color = Color(0xFFECEFF5),
+                    start = Offset(0f, midY * 1.55f),
+                    end = Offset(size.width, midY * 1.55f),
+                    strokeWidth = 0.8.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                data.forEachIndexed { idx, item ->
+                    val net = item.income - item.expense
+                    val isSurplus = net >= 0
+                    val isSelected = idx == selectedIdx
+                    val frac = (kotlin.math.abs(net) / maxAbs).toFloat().coerceIn(0f, 1f)
+                    val accent = if (isSurplus) IncomeGreen else ExpenseRed
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) Color(0xFFF4F6FA) else Color.Transparent)
+                            .border(
+                                width = if (isSelected) 0.9.dp else 0.dp,
+                                color = if (isSelected) PearlRim else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { selectedIdx = idx }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        // Upper half (surplus)
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            if (isSurplus && frac > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(18.dp)
+                                        .fillMaxHeight(max(0.1f, frac * 0.94f))
+                                        .shadow(3.dp, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 2.dp, bottomEnd = 2.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                                        .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                        .background(Brush.horizontalGradient(listOf(Color(0xFFE5EFEA), Color.White, Color(0xFFEDF5F1))))
+                                        .border(1.dp, accent.copy(alpha = if (isSelected) 0.72f else 0.45f), RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                )
+                            }
+                        }
+                        // Lower half (deficit)
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            if (!isSurplus && frac > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(18.dp)
+                                        .fillMaxHeight(max(0.1f, frac * 0.94f))
+                                        .shadow(2.dp, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomStart = 7.dp, bottomEnd = 7.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                                        .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomStart = 7.dp, bottomEnd = 7.dp))
+                                        .background(Brush.horizontalGradient(listOf(Color(0xFFF0E4E6), Color.White, Color(0xFFF6ECEE))))
+                                        .border(1.dp, accent.copy(alpha = if (isSelected) 0.72f else 0.45f), RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomStart = 7.dp, bottomEnd = 7.dp))
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = if (isSelected) GlassPurpleDeep else InkMuted,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 10.sp
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlassMarbleDot(OrbGreenLight, IncomeGreen, OrbGreenDeep, size = 10.dp)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Surplus", style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
+            Spacer(modifier = Modifier.width(20.dp))
+            GlassMarbleDot(OrbRedLight, ExpenseRed, OrbRedDeep, size = 10.dp)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Deficit", style = MaterialTheme.typography.labelSmall, color = ExpenseRed)
+        }
+    }
+}
+
+/**
+ * Smooth cubic-bezier filled area rhythm chart for spending, income, or cash-flow trends.
+ */
+@Composable
+fun DailySpendingAreaChart(
+    points: List<NetWorthPoint>,
+    currencySymbol: String,
+    accentColor: Color = ExpenseRed,
+    emptyMessage: String = "Add transactions in this period to view activity rhythm",
+    modifier: Modifier = Modifier
+) {
+    if (points.size < 2 || points.all { it.value == 0.0 }) {
+        Box(
+            modifier = modifier.fillMaxWidth().height(126.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(emptyMessage, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        }
+        return
+    }
+
+    val minV = points.minOf { it.value }.coerceAtMost(0.0)
+    val maxV = points.maxOf { it.value }
+    val span = max(1.0, maxV - minV)
+    val peakPoint = points.maxByOrNull { it.value } ?: points.last()
+    val avgVal = points.map { it.value }.average()
+    val peakIdx = points.indexOfFirst { it === peakPoint }.coerceAtLeast(0)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFF1F3F8), Color(0xFFFCFDFF))))
+                .border(1.dp, SoftWellBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Peak (${peakPoint.label}): ${Formatters.formatCompactAmount(peakPoint.value, currencySymbol)}",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = accentColor,
+                    fontFamily = NumericFontFamily,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            Text(
+                text = "Avg: ${Formatters.formatCompactAmount(avgVal, currencySymbol)}",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = InkSecondary,
+                    fontFamily = NumericFontFamily,
+                    fontWeight = FontWeight.SemiBold
+                )
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Canvas(modifier = Modifier.fillMaxWidth().height(124.dp)) {
+            val stepX = size.width / (points.size - 1).coerceAtLeast(1)
+            val padY = 14.dp.toPx()
+            val chartH = (size.height - padY * 2).coerceAtLeast(12f)
+
+            // Soft horizontal guide lines
+            listOf(0f, 0.5f, 1f).forEach { frac ->
+                val y = padY + chartH * frac
+                drawLine(
+                    color = Color(0xFFE7EBF3),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = if (frac == 1f) null else PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                )
+            }
+
+            val coords = points.mapIndexed { idx, p ->
+                val norm = ((p.value - minV) / span).toFloat().coerceIn(0f, 1f)
+                Offset(idx * stepX, padY + chartH * (1f - norm))
+            }
+
+            val linePath = Path().apply {
+                moveTo(coords.first().x, coords.first().y)
+                for (i in 1 until coords.size) {
+                    val prev = coords[i - 1]
+                    val curr = coords[i]
+                    val midX = (prev.x + curr.x) / 2f
+                    cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+                }
+            }
+            val fillPath = Path().apply {
+                addPath(linePath)
+                lineTo(coords.last().x, size.height - padY)
+                lineTo(coords.first().x, size.height - padY)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(accentColor.copy(alpha = 0.24f), accentColor.copy(alpha = 0.03f)),
+                    startY = padY,
+                    endY = size.height - padY
+                )
+            )
+            // Raised glossy white halo beneath the stroke
+            drawPath(
+                path = linePath,
+                color = Color.White.copy(alpha = 0.9f),
+                style = Stroke(width = 5.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            drawPath(
+                path = linePath,
+                color = accentColor.copy(alpha = 0.88f),
+                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+
+            coords.forEachIndexed { idx, c ->
+                val isPeak = idx == peakIdx
+                drawCircle(
+                    color = Color.White,
+                    radius = if (isPeak) 7.dp.toPx() else 4.2.dp.toPx(),
+                    center = c
+                )
+                drawCircle(
+                    color = accentColor,
+                    radius = if (isPeak) 4.dp.toPx() else 2.4.dp.toPx(),
+                    center = c
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            points.forEachIndexed { idx, p ->
+                Text(
+                    text = p.label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = if (idx == peakIdx) FontWeight.Bold else FontWeight.Normal,
+                        color = if (idx == peakIdx) accentColor else InkMuted
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+

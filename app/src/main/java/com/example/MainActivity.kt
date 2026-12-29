@@ -180,78 +180,111 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
                     }
                 }
             ) { innerPadding ->
-                Row(
+                val freezeDashboardHeader = settings.drawerPinned && selectedTab == MainTab.HOME
+                val pinnedStartPad = if (settings.drawerPinned) 6.dp else 14.dp
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MilkyWhite)
                         .padding(innerPadding)
                 ) {
-                    if (settings.drawerPinned) {
-                        PinnedSideNavBar(
-                            settings = settings,
-                            activeNavId = activeDrawerNavId,
-                            unreadAlertsCount = unreadAlertsCount,
-                            onNavigateTab = { vm.selectTab(it) },
-                            onNavigateMore = { vm.navigateMore(it) },
-                            onOpenFullDrawer = { scope.launch { drawerState.open() } },
-                            onUnpin = { vm.setDrawerPinned(false) }
+                    if (freezeDashboardHeader) {
+                        DashboardHeaderBar(
+                            hideBalances = settings.hideBalances,
+                            demoModeEnabled = settings.demoModeEnabled,
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                            onToggleHideBalances = { vm.toggleHideBalances() },
+                            onOpenSettings = { vm.navigateMore(MoreRoute.SETTINGS) },
+                            modifier = Modifier
+                                .background(MilkyWhite)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         )
-                    } else if (isExpanded) {
-                        SkeuoNavRail(
-                            items = navItems,
-                            selectedId = selectedTab.id,
-                            onSelect = { id ->
-                                MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
-                            },
-                            onCenterAction = { vm.openQuickAdd(TransactionType.EXPENSE) },
-                            centerActionIcon = Icons.Rounded.Add
-                        )
+                        HorizontalDivider(color = PearlBorderSubtle)
                     }
-
-                    Box(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
-                            .background(MilkyWhite),
-                        contentAlignment = Alignment.TopCenter
+                            .fillMaxWidth()
+                            .background(MilkyWhite)
                     ) {
-                        val contentMod = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 760.dp)
+                        if (settings.drawerPinned) {
+                            PinnedSideNavBar(
+                                settings = settings,
+                                activeNavId = activeDrawerNavId,
+                                unreadAlertsCount = unreadAlertsCount,
+                                onNavigateTab = { vm.selectTab(it) },
+                                onNavigateMore = { vm.navigateMore(it) },
+                                onUnpin = { vm.setDrawerPinned(false) }
+                            )
+                        } else if (isExpanded) {
+                            SkeuoNavRail(
+                                items = navItems,
+                                selectedId = selectedTab.id,
+                                onSelect = { id ->
+                                    MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
+                                },
+                                onCenterAction = { vm.openQuickAdd(TransactionType.EXPENSE) },
+                                centerActionIcon = Icons.Rounded.Add
+                            )
+                        }
 
-                        Crossfade(targetState = selectedTab to moreRoute, label = "tabCrossfade") { (tab, route) ->
-                            when (tab) {
-                                MainTab.HOME -> DashboardScreen(
-                                    vm = vm,
-                                    onOpenTransactionDetail = { detailTx = it },
-                                    onOpenDrawer = { scope.launch { drawerState.open() } },
-                                    modifier = contentMod
-                                )
-                                MainTab.TRANSACTIONS -> TransactionsScreen(vm, onOpenTransactionDetail = { detailTx = it }, modifier = contentMod)
-                                MainTab.ACCOUNTS -> AccountsScreen(
-                                    vm = vm,
-                                    onOpenTransactionDetail = { detailTx = it },
-                                    onOpenDrawer = { scope.launch { drawerState.open() } },
-                                    modifier = contentMod
-                                )
-                                MainTab.REPORTS -> ReportsScreen(vm, modifier = contentMod)
-                                MainTab.MORE -> when (route) {
-                                    MoreRoute.HUB -> MoreHubScreen(vm, modifier = contentMod)
-                                    MoreRoute.CATEGORIES -> CategoriesScreen(vm, modifier = contentMod)
-                                    MoreRoute.BUDGETS -> BudgetsScreen(vm, modifier = contentMod)
-                                    MoreRoute.GOALS -> GoalsScreen(vm, modifier = contentMod)
-                                    MoreRoute.DEBTS -> DebtsScreen(vm, modifier = contentMod)
-                                    MoreRoute.RECURRING -> RecurringScreen(vm, modifier = contentMod)
-                                    MoreRoute.CONTACTS -> ContactsScreen(vm, modifier = contentMod)
-                                    MoreRoute.REMINDERS -> RemindersScreen(vm, modifier = contentMod)
-                                    MoreRoute.EVENTS -> EventsScreen(vm, modifier = contentMod)
-                                    MoreRoute.INVESTMENTS -> InvestmentsScreen(vm, modifier = contentMod)
-                                    MoreRoute.TRAVEL_MODE -> TravelModeScreen(vm, modifier = contentMod)
-                                    MoreRoute.NOTIFICATIONS -> NotificationsScreen(vm, modifier = contentMod)
-                                    MoreRoute.MIGRATION -> MigrationCenterScreen(vm, modifier = contentMod)
-                                    MoreRoute.BACKUP -> BackupRestoreScreen(vm, modifier = contentMod)
-                                    MoreRoute.SETTINGS -> SettingsScreen(vm, modifier = contentMod)
-                                    MoreRoute.ABOUT -> AboutHelpScreen(vm, modifier = contentMod)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(MilkyWhite),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            val contentMod = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 760.dp)
+
+                            Crossfade(targetState = selectedTab to moreRoute, label = "tabCrossfade") { (tab, route) ->
+                                when (tab) {
+                                    MainTab.HOME -> DashboardScreen(
+                                        vm = vm,
+                                        onOpenTransactionDetail = { detailTx = it },
+                                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                                        showHeader = !freezeDashboardHeader,
+                                        contentStartPadding = pinnedStartPad,
+                                        modifier = contentMod
+                                    )
+                                    MainTab.TRANSACTIONS -> TransactionsScreen(
+                                        vm = vm,
+                                        onOpenTransactionDetail = { detailTx = it },
+                                        contentStartPadding = if (settings.drawerPinned) 6.dp else 16.dp,
+                                        modifier = contentMod
+                                    )
+                                    MainTab.ACCOUNTS -> AccountsScreen(
+                                        vm = vm,
+                                        onOpenTransactionDetail = { detailTx = it },
+                                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                                        contentStartPadding = if (settings.drawerPinned) 6.dp else 16.dp,
+                                        modifier = contentMod
+                                    )
+                                    MainTab.REPORTS -> ReportsScreen(
+                                        vm = vm,
+                                        contentStartPadding = if (settings.drawerPinned) 6.dp else 16.dp,
+                                        modifier = contentMod
+                                    )
+                                    MainTab.MORE -> when (route) {
+                                        MoreRoute.HUB -> MoreHubScreen(vm, modifier = contentMod)
+                                        MoreRoute.CATEGORIES -> CategoriesScreen(vm, modifier = contentMod)
+                                        MoreRoute.BUDGETS -> BudgetsScreen(vm, modifier = contentMod)
+                                        MoreRoute.GOALS -> GoalsScreen(vm, modifier = contentMod)
+                                        MoreRoute.DEBTS -> DebtsScreen(vm, modifier = contentMod)
+                                        MoreRoute.RECURRING -> RecurringScreen(vm, modifier = contentMod)
+                                        MoreRoute.CONTACTS -> ContactsScreen(vm, modifier = contentMod)
+                                        MoreRoute.REMINDERS -> RemindersScreen(vm, modifier = contentMod)
+                                        MoreRoute.EVENTS -> EventsScreen(vm, modifier = contentMod)
+                                        MoreRoute.INVESTMENTS -> InvestmentsScreen(vm, modifier = contentMod)
+                                        MoreRoute.TRAVEL_MODE -> TravelModeScreen(vm, modifier = contentMod)
+                                        MoreRoute.NOTIFICATIONS -> NotificationsScreen(vm, modifier = contentMod)
+                                        MoreRoute.MIGRATION -> MigrationCenterScreen(vm, modifier = contentMod)
+                                        MoreRoute.BACKUP -> BackupRestoreScreen(vm, modifier = contentMod)
+                                        MoreRoute.SETTINGS -> SettingsScreen(vm, modifier = contentMod)
+                                        MoreRoute.ABOUT -> AboutHelpScreen(vm, modifier = contentMod)
+                                    }
                                 }
                             }
                         }

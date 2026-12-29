@@ -77,24 +77,16 @@ fun Raised3DIcon(
     depth: Dp = 1.4.dp
 ) {
     Box(
-        modifier = modifier.size(size + depth * 2),
+        modifier = modifier.size(size + depth * 1.6f),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = imageVector,
             contentDescription = null,
-            tint = Color(0x3A2D3B55),
+            tint = Color(0x382D3B55),
             modifier = Modifier
                 .size(size)
-                .offset(x = depth * 0.45f, y = depth)
-        )
-        Icon(
-            imageVector = imageVector,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.86f),
-            modifier = Modifier
-                .size(size)
-                .offset(x = -depth * 0.3f, y = -depth * 0.45f)
+                .offset(x = depth * 0.4f, y = depth * 0.9f)
         )
         Icon(
             imageVector = imageVector,

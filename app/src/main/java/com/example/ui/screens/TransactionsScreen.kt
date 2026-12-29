@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 fun TransactionsScreen(
     vm: FinanceViewModel,
     onOpenTransactionDetail: (TransactionEntity) -> Unit,
+    contentStartPadding: androidx.compose.ui.unit.Dp = 16.dp,
     modifier: Modifier = Modifier
 ) {
     val txs by vm.filteredTransactions.collectAsStateWithLifecycle()
@@ -59,7 +60,7 @@ fun TransactionsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom)))
-            .padding(horizontal = 16.dp)
+            .padding(start = contentStartPadding, end = 12.dp)
     ) {
         Spacer(modifier = Modifier.height(12.dp))
         Row(

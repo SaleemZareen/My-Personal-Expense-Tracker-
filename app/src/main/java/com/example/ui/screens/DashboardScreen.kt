@@ -38,10 +38,99 @@ import com.example.util.Formatters
 import com.example.util.PeriodFilter
 
 @Composable
+fun DashboardHeaderBar(
+    hideBalances: Boolean,
+    demoModeEnabled: Boolean,
+    onOpenDrawer: () -> Unit,
+    onToggleHideBalances: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Hamburger drawer menu button
+        SkeuoIconButton(
+            icon = Icons.Rounded.Menu,
+            contentDescription = "Open menu",
+            onClick = onOpenDrawer,
+            tint = InkPrimary,
+            visualSize = 48.dp,
+            modifier = Modifier.testTag("header_drawer_button")
+        )
+
+        // Raised porcelain squircle holding privacy toggle orb
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .shadow(10.dp, RoundedCornerShape(16.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE7EBF7))))
+                .border(1.5.dp, Color.White, RoundedCornerShape(16.dp))
+                .clickable { onToggleHideBalances() },
+            contentAlignment = Alignment.Center
+        ) {
+            LiquidOrbIcon(
+                icon = if (hideBalances) Icons.Rounded.VisibilityOff else Icons.Rounded.AccountBalanceWallet,
+                lightColor = OrbPurpleLight,
+                coreColor = OrbPurpleCore,
+                deepColor = OrbPurpleDeep,
+                size = 38.dp,
+                iconSize = 19.dp,
+                isCircle = false,
+                contentDescription = "Toggle privacy"
+            )
+        }
+
+        // Molded glossy title capsule
+        MilkyCard(
+            cornerRadius = 20.dp,
+            elevation = 10.dp,
+            showGlossSwoosh = true,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = "My Finance Manager",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = InkPrimary,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.5.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (demoModeEnabled) "Demo Mode • Sample data" else "Plan • Track • Grow",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = if (demoModeEnabled) WarningAmber else InkMuted,
+                    fontWeight = FontWeight.Medium
+                ),
+                maxLines = 1
+            )
+        }
+
+        // Circular sculpted settings button
+        SkeuoIconButton(
+            icon = Icons.Rounded.Settings,
+            contentDescription = "Settings",
+            onClick = onOpenSettings,
+            tint = InkPrimary,
+            visualSize = 48.dp,
+            modifier = Modifier.testTag("header_settings_button")
+        )
+    }
+}
+
+@Composable
 fun DashboardScreen(
     vm: FinanceViewModel,
     onOpenTransactionDetail: (TransactionEntity) -> Unit,
     onOpenDrawer: () -> Unit = {},
+    showHeader: Boolean = true,
+    contentStartPadding: androidx.compose.ui.unit.Dp = 14.dp,
     modifier: Modifier = Modifier
 ) {
     val summary by vm.dashboardSummary.collectAsStateWithLifecycle()
@@ -69,85 +158,23 @@ fun DashboardScreen(
     MilkyCanvasBackground(modifier = modifier) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(
+                start = contentStartPadding,
+                end = if (showHeader) 14.dp else 10.dp,
+                top = if (showHeader) 12.dp else 8.dp,
+                bottom = 110.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Sculpted 3D Header (Wallet Orb Squircle + Molded Title Capsule + Gear Button)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Hamburger drawer menu button
-                    SkeuoIconButton(
-                        icon = Icons.Rounded.Menu,
-                        contentDescription = "Open menu",
-                        onClick = onOpenDrawer,
-                        tint = InkPrimary,
-                        visualSize = 48.dp,
-                        modifier = Modifier.testTag("header_drawer_button")
-                    )
-
-                    // Raised porcelain squircle holding privacy toggle orb
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(10.dp, RoundedCornerShape(16.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE7EBF7))))
-                            .border(1.5.dp, Color.White, RoundedCornerShape(16.dp))
-                            .clickable { vm.toggleHideBalances() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LiquidOrbIcon(
-                            icon = if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.AccountBalanceWallet,
-                            lightColor = OrbPurpleLight,
-                            coreColor = OrbPurpleCore,
-                            deepColor = OrbPurpleDeep,
-                            size = 38.dp,
-                            iconSize = 19.dp,
-                            isCircle = false,
-                            contentDescription = "Toggle privacy"
-                        )
-                    }
-
-                    // Molded glossy title capsule
-                    MilkyCard(
-                        cornerRadius = 20.dp,
-                        elevation = 10.dp,
-                        showGlossSwoosh = true,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = "My Finance Manager",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = InkPrimary,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.5.sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (settings.demoModeEnabled) "Demo Mode • Sample data" else "Plan • Track • Grow",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = if (settings.demoModeEnabled) WarningAmber else InkMuted,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            maxLines = 1
-                        )
-                    }
-
-                    // Circular sculpted settings button
-                    SkeuoIconButton(
-                        icon = Icons.Rounded.Settings,
-                        contentDescription = "Settings",
-                        onClick = { vm.navigateMore(MoreRoute.SETTINGS) },
-                        tint = InkPrimary,
-                        visualSize = 48.dp,
-                        modifier = Modifier.testTag("header_settings_button")
+            // 1. Sculpted 3D Header (hidden here when frozen above PinnedSideNavBar in pinned mode)
+            if (showHeader) {
+                item {
+                    DashboardHeaderBar(
+                        hideBalances = hide,
+                        demoModeEnabled = settings.demoModeEnabled,
+                        onOpenDrawer = onOpenDrawer,
+                        onToggleHideBalances = { vm.toggleHideBalances() },
+                        onOpenSettings = { vm.navigateMore(MoreRoute.SETTINGS) }
                     )
                 }
             }

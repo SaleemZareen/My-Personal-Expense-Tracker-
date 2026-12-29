@@ -47,6 +47,7 @@ enum class ReportType(val label: String) {
 @Composable
 fun ReportsScreen(
     vm: FinanceViewModel,
+    contentStartPadding: androidx.compose.ui.unit.Dp = 16.dp,
     modifier: Modifier = Modifier
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
@@ -89,6 +90,28 @@ fun ReportsScreen(
     val expenseTotal = (periodTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } - refundTotal).coerceAtLeast(0.0)
     val transferTotal = periodTxs.filter { it.type == TransactionType.TRANSFER }.sumOf { it.amount }
 
+    val areaPoints = remember(periodTxs, reportType, range) {
+        buildPeriodAreaPoints(periodTxs, reportType, range.startMillis, range.endMillis)
+    }
+    val rankedItems = remember(periodTxs, reportType, catMap) {
+        val targetType = if (reportType == ReportType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+        val palette = CategoryIcons.colorPalette.map { CategoryIcons.colorFromHex(it) }
+        periodTxs.filter { it.type == targetType }
+            .groupBy { it.categoryId }
+            .map { (catId, list) ->
+                val cat = catId?.let { catMap[it] }
+                Triple(cat?.name ?: "Uncategorized", list.sumOf { it.amount }, cat)
+            }
+            .sortedByDescending { it.second }
+            .mapIndexed { idx, (name, amt, cat) ->
+                CategorySliceDatum(
+                    categoryName = name,
+                    amount = amt,
+                    color = cat?.colorHex?.let { CategoryIcons.colorFromHex(it) } ?: palette[idx % palette.size]
+                )
+            }
+    }
+
     // Prepare export launchers (zero-permission SAF CreateDocument)
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) vm.exportCsv(uri, periodTxs)
@@ -129,7 +152,7 @@ fun ReportsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = contentStartPadding, end = 12.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -262,11 +285,51 @@ fun ReportsScreen(
                         )
                     }
                 }
+                val areaAccent = when (reportType) {
+                    ReportType.INCOME -> IncomeGreen
+                    ReportType.EXPENSE -> ExpenseRed
+                    else -> GlassPurpleCore
+                }
+                val areaTitle = when (reportType) {
+                    ReportType.INCOME -> "Income Rhythm (Area Chart)"
+                    ReportType.EXPENSE -> "Spending Rhythm (Area Chart)"
+                    else -> "Net Cash Flow Rhythm (Area Chart)"
+                }
+                item {
+                    MilkyCard(cornerRadius = 22.dp) {
+                        Text(areaTitle, style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        DailySpendingAreaChart(areaPoints, sym, accentColor = areaAccent)
+                    }
+                }
                 item {
                     MilkyCard(cornerRadius = 22.dp) {
                         Text("6-Month Trend", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(10.dp))
                         IncomeExpenseBarChart(summary.monthlyBars, sym)
+                    }
+                }
+                item {
+                    MilkyCard(cornerRadius = 22.dp) {
+                        Text("Net Surplus vs Deficit (6 Months)", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        CashFlowDivergingBarChart(summary.monthlyBars, sym)
+                    }
+                }
+                if (rankedItems.isNotEmpty()) {
+                    item {
+                        MilkyCard(cornerRadius = 22.dp) {
+                            Text(
+                                if (reportType == ReportType.INCOME) "Top Income Sources" else "Top Spending Categories",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalRankedBarChart(
+                                items = rankedItems,
+                                currencySymbol = sym,
+                                accentColor = if (reportType == ReportType.INCOME) IncomeGreen else ExpenseRed
+                            )
+                        }
                     }
                 }
                 val filteredRows = periodTxs.filter {
@@ -323,6 +386,21 @@ fun ReportsScreen(
                         CategoryDonutChart(chartSlices, sym, fmt)
                     }
                 }
+                item {
+                    MilkyCard(cornerRadius = 22.dp) {
+                        Text(
+                            if (breakdownMode == 0) "Top Expense Categories (Ranked)" else "Top Income Categories (Ranked)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalRankedBarChart(
+                            items = chartSlices,
+                            currencySymbol = sym,
+                            accentColor = if (breakdownMode == 0) ExpenseRed else IncomeGreen
+                        )
+                    }
+                }
                 items(slices) { (name, amt, cat) ->
                     val iconColor = cat?.colorHex?.let { CategoryIcons.colorFromHex(it) } ?: GlassPurpleCore
                     MilkyCard(cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
@@ -363,6 +441,13 @@ fun ReportsScreen(
                         }
                     }
                 }
+                item {
+                    MilkyCard(cornerRadius = 22.dp) {
+                        Text("Net Cash Flow (Surplus vs Deficit)", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        CashFlowDivergingBarChart(summary.monthlyBars, sym)
+                    }
+                }
             }
 
             ReportType.ANNUAL_COMP -> {
@@ -377,6 +462,21 @@ fun ReportsScreen(
                         SkeuoEmptyState(Icons.Rounded.CalendarMonth, "No annual records yet", "Transactions across years will appear here.")
                     }
                 } else {
+                    val annualBars = yearData.entries
+                        .sortedBy { it.key }
+                        .map { (year, list) ->
+                            val inc = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+                            val ref = list.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+                            val exp = (list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } - ref).coerceAtLeast(0.0)
+                            MonthlyBarDatum(label = year.toString(), income = inc, expense = exp)
+                        }
+                    item {
+                        MilkyCard(cornerRadius = 22.dp) {
+                            Text("Annual Comparison Chart", style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            IncomeExpenseBarChart(annualBars, sym)
+                        }
+                    }
                     items(yearData.entries.toList()) { (year, list) ->
                         val inc = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
                         val ref = list.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
@@ -568,5 +668,45 @@ private fun ReportMetricLine(label: String, value: String, valueColor: androidx.
             fontSize = 13.sp,
             color = valueColor
         )
+    }
+}
+
+private fun buildPeriodAreaPoints(
+    transactions: List<TransactionEntity>,
+    reportType: ReportType,
+    startMillis: Long,
+    endMillis: Long
+): List<NetWorthPoint> {
+    if (transactions.isEmpty()) return emptyList()
+    val maxTx = transactions.maxOf { it.dateMillis }
+    val minTx = transactions.minOf { it.dateMillis }
+    val isUnbounded = startMillis <= 0L || endMillis >= Long.MAX_VALUE / 2L || (endMillis - startMillis) > 10L * 365L * 86_400_000L
+    val effectiveStart = if (isUnbounded) minTx else startMillis
+    val rawEnd = if (isUnbounded) maxTx else endMillis
+    val effectiveEnd = if (rawEnd <= effectiveStart) {
+        effectiveStart + 5L * 86_400_000L
+    } else {
+        rawEnd
+    }
+
+    val bucketCount = 6
+    val span = (effectiveEnd - effectiveStart).coerceAtLeast(bucketCount.toLong())
+    val step = span / bucketCount
+    val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
+
+    return (0 until bucketCount).map { idx ->
+        val bStart = effectiveStart + idx * step
+        val bEnd = if (idx == bucketCount - 1) effectiveEnd else bStart + step - 1
+        val bucketTxs = transactions.filter { it.dateMillis in bStart..bEnd }
+        val inc = bucketTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        val ref = bucketTxs.filter { it.type == TransactionType.REFUND }.sumOf { it.amount }
+        val exp = (bucketTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } - ref).coerceAtLeast(0.0)
+        val value = when (reportType) {
+            ReportType.INCOME -> inc
+            ReportType.EXPENSE -> exp
+            else -> inc - exp
+        }
+        val mid = bStart + (bEnd - bStart) / 2
+        NetWorthPoint(label = fmt.format(java.util.Date(mid)), value = value)
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -89,6 +90,9 @@ class FinanceUiAuditTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("pinned_unpin_button").assertIsDisplayed()
+        assert(composeRule.onAllNodesWithTag("pinned_expand_button").fetchSemanticsNodes().isEmpty())
+        assert(composeRule.onAllNodesWithContentDescription("Open menu").fetchSemanticsNodes().size == 1)
+        composeRule.onNodeWithText("My Finance Manager").assertIsDisplayed()
         composeRule.onNodeWithTag("pinned_unpin_button").performClick()
         composeRule.waitForIdle()
         assert(composeRule.onAllNodesWithTag("pinned_unpin_button").fetchSemanticsNodes().isEmpty())

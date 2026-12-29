@@ -36,6 +36,7 @@ fun AccountsScreen(
     vm: FinanceViewModel,
     onOpenTransactionDetail: (TransactionEntity) -> Unit,
     onOpenDrawer: () -> Unit = {},
+    contentStartPadding: androidx.compose.ui.unit.Dp = 16.dp,
     modifier: Modifier = Modifier
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -61,7 +62,7 @@ fun AccountsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = contentStartPadding, end = 12.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {

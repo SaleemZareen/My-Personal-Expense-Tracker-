@@ -185,7 +185,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     val quickAddIsAtm: StateFlow<Boolean> = _quickAddIsAtm.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             repo.ensureStarterCategoriesSynced()
             repo.ensureStarterAccountsIfEmpty()
             val s = preferences.settings.first()

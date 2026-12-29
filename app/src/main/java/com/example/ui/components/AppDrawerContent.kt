@@ -185,12 +185,13 @@ fun AppDrawerContent(
 
     ModalDrawerSheet(
         modifier = modifier
-            .widthIn(max = 310.dp)
+            .width(300.dp)
             .fillMaxHeight()
             .then(if (isClosed) Modifier.clearAndSetSemantics {} else Modifier),
         drawerContainerColor = MilkyWhite,
         drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     ) {
+        if (!isClosed) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -394,6 +395,7 @@ fun AppDrawerContent(
                 )
             }
         }
+        }
     }
 
     if (showPrivacyDialog) {
@@ -419,8 +421,8 @@ fun AppDrawerContent(
 
 /**
  * Compact pinned icon-only Side Navigation Bar docked on the left edge when user pins the drawer.
- * Features the exact same crystal-clear 3D water surface-tension selection dome gliding vertically
- * (zero tracking marks!) and raised 3D embossed icons.
+ * Starts cleanly without a duplicate 3-lines menu button, uses 3D raised embossed porcelain
+ * medallions, and glides a crystal-clear 3D water surface-tension dome vertically (zero tracking marks!).
  */
 @Composable
 fun PinnedSideNavBar(
@@ -429,7 +431,6 @@ fun PinnedSideNavBar(
     unreadAlertsCount: Int,
     onNavigateTab: (MainTab) -> Unit,
     onNavigateMore: (MoreRoute) -> Unit,
-    onOpenFullDrawer: () -> Unit,
     onUnpin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -466,103 +467,111 @@ fun PinnedSideNavBar(
     )
     val stretchRatio = 1f + (abs(targetIdx.toFloat() - animatedIndex) * 0.14f).coerceAtMost(0.18f)
 
-    val slotH = 52.dp
+    val slotH = 48.dp
     val density = LocalDensity.current
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxHeight()
-            .width(62.dp)
-            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF7F9FC))))
-            .border(width = 1.dp, color = PearlRim)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .width(50.dp)
+            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F8FC))))
     ) {
-        SkeuoIconButton(
-            icon = Icons.Rounded.Menu,
-            contentDescription = "Expand menu",
-            onClick = onOpenFullDrawer,
-            visualSize = 38.dp,
-            modifier = Modifier.testTag("pinned_expand_button")
-        )
-        SkeuoIconButton(
-            icon = Icons.Rounded.PushPin,
-            contentDescription = "Unpin menu",
-            selected = true,
-            onClick = onUnpin,
-            tint = GlassPurpleDeep,
-            visualSize = 34.dp,
-            modifier = Modifier.testTag("pinned_unpin_button")
-        )
-        HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-
-        BoxWithConstraints(
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .fillMaxHeight()
+                .padding(top = 6.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val stepPx = with(density) { slotH.toPx() }
-            val totalH = slotH * drawerItems.size
+            SkeuoIconButton(
+                icon = Icons.Rounded.PushPin,
+                contentDescription = "Unpin menu",
+                selected = true,
+                onClick = onUnpin,
+                tint = GlassPurpleDeep,
+                visualSize = 32.dp,
+                modifier = Modifier.testTag("pinned_unpin_button")
+            )
+            HorizontalDivider(
+                color = PearlBorderSubtle,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
             ) {
-                drawerItems.forEachIndexed { idx, item ->
-                    val active = idx == activeIndex
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (active) 1.12f else 0.96f,
-                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
-                        label = "pinnedIconScale"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(slotH)
-                            .clickable(onClick = item.onSelect)
-                            .testTag("pinned_item_${item.tagSuffix}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(modifier = Modifier.scale(iconScale), contentAlignment = Alignment.Center) {
-                            Raised3DIcon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = if (active) GlassPurpleDeep else item.tint,
-                                size = 21.dp,
-                                depth = if (active) 1.4.dp else 1.0.dp
-                            )
-                            if (!item.badgeText.isNullOrBlank()) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 5.dp, y = (-3).dp)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (item.badgeText == "ON") IncomeGreen else ExpenseRed)
-                                        .border(1.dp, Color.White, CircleShape)
+                val stepPx = with(density) { slotH.toPx() }
+                val totalH = slotH * drawerItems.size
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    drawerItems.forEachIndexed { idx, item ->
+                        val active = idx == activeIndex
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (active) 1.08f else 0.96f,
+                            animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
+                            label = "pinnedIconScale"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(slotH)
+                                .clickable(onClick = item.onSelect)
+                                .testTag("pinned_item_${item.tagSuffix}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(modifier = Modifier.scale(iconScale), contentAlignment = Alignment.Center) {
+                                LiquidOrbIcon(
+                                    icon = item.icon,
+                                    lightColor = item.tint,
+                                    coreColor = if (active) GlassPurpleDeep else item.tint,
+                                    deepColor = item.tint,
+                                    size = 33.dp,
+                                    iconSize = 17.dp,
+                                    contentDescription = item.label
                                 )
+                                if (!item.badgeText.isNullOrBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 2.dp, y = (-2).dp)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (item.badgeText == "ON") IncomeGreen else ExpenseRed)
+                                            .border(1.dp, Color.White, CircleShape)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (activeIndex >= 0) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(totalH)) {
-                    val activeY = animatedIndex * stepPx + stepPx / 2f
-                    drawClearWaterLensOverlay(
-                        anchorCenters = emptyList(),
-                        activeCenter = Offset(size.width / 2f, activeY),
-                        lensRadiusX = (size.width * 0.42f).coerceAtMost(24.dp.toPx()),
-                        lensRadiusY = (stepPx * 0.44f).coerceAtMost(22.dp.toPx()),
-                        magneticReach = 0f,
-                        stretchRatio = stretchRatio,
-                        verticalAxis = true
-                    )
+                if (activeIndex >= 0) {
+                    Canvas(modifier = Modifier.fillMaxWidth().height(totalH)) {
+                        val activeY = animatedIndex * stepPx + stepPx / 2f
+                        drawClearWaterLensOverlay(
+                            anchorCenters = emptyList(),
+                            activeCenter = Offset(size.width / 2f, activeY),
+                            lensRadiusX = (size.width * 0.45f).coerceAtMost(21.dp.toPx()),
+                            lensRadiusY = (stepPx * 0.45f).coerceAtMost(21.dp.toPx()),
+                            magneticReach = 0f,
+                            stretchRatio = stretchRatio,
+                            verticalAxis = true
+                        )
+                    }
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(PearlBorderSubtle)
+        )
     }
 }
