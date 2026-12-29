@@ -35,10 +35,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +51,59 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
+
+/**
+ * Subtle physical drop-shadow that lifts text slightly off white cast-porcelain surfaces
+ * so labels, titles, and figures read as 3D raised / embossed lettering.
+ */
+fun raisedTextShadow(elevation: Float = 3.2f): Shadow = Shadow(
+    color = Color(0x3642506B),
+    offset = Offset(0f, elevation * 0.65f),
+    blurRadius = elevation * 1.35f
+)
+
+/**
+ * Renders a Material vector icon with realistic 3D raised relief:
+ * a soft cool drop shadow below-right, a faint pearl specular bevel above-left,
+ * and the crisp tinted foreground glyph perched proud on top.
+ */
+@Composable
+fun Raised3DIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    depth: Dp = 1.4.dp
+) {
+    Box(
+        modifier = modifier.size(size + depth * 2),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = Color(0x3A2D3B55),
+            modifier = Modifier
+                .size(size)
+                .offset(x = depth * 0.45f, y = depth)
+        )
+        Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.86f),
+            modifier = Modifier
+                .size(size)
+                .offset(x = -depth * 0.3f, y = -depth * 0.45f)
+        )
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(size)
+        )
+    }
+}
 
 /**
  * Full-screen luminous milky-pearl background subtly lit from top-left
@@ -281,11 +337,12 @@ fun LiquidOrbIcon(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
+        Raised3DIcon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = coreColor,
-            modifier = Modifier.size(iconSize)
+            size = iconSize,
+            depth = 1.3.dp
         )
     }
 }
@@ -412,11 +469,12 @@ fun SkeuoButton(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
-                Icon(
+                Raised3DIcon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (enabled) tint else InkMuted,
-                    modifier = Modifier.size(18.dp)
+                    size = 18.dp,
+                    depth = 1.1.dp
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
@@ -424,7 +482,8 @@ fun SkeuoButton(
                 text = text,
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = if (enabled) tint else InkMuted,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    shadow = raisedTextShadow(2.8f)
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -529,11 +588,12 @@ fun LiquidGlassButton(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
-                Icon(
+                Raised3DIcon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentTint,
-                    modifier = Modifier.size(18.dp)
+                    size = 18.dp,
+                    depth = 1.15.dp
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
@@ -541,7 +601,8 @@ fun LiquidGlassButton(
                 text = text,
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = contentTint,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    shadow = raisedTextShadow(3.1f)
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -622,11 +683,12 @@ fun SkeuoIconButton(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            Raised3DIcon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (selected) GlassPurpleDeep else tint,
-                modifier = Modifier.size(20.dp)
+                size = 20.dp,
+                depth = 1.2.dp
             )
         }
     }
@@ -707,11 +769,12 @@ fun SkeuoChip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leadingIcon != null) {
-                Icon(
+                Raised3DIcon(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = textColor,
-                    modifier = Modifier.size(15.dp)
+                    size = 15.dp,
+                    depth = 0.9.dp
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
@@ -719,7 +782,8 @@ fun SkeuoChip(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
                     color = textColor,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    shadow = raisedTextShadow(if (selected) 3.0f else 2.0f)
                 ),
                 maxLines = 1
             )
@@ -888,14 +952,15 @@ fun SkeuoBadge(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(
                 color = color,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                shadow = raisedTextShadow(2.2f)
             )
         )
     }
 }
 
 /**
- * Crisp tabular mono financial figure text.
+ * Crisp tabular mono financial figure text with subtle 3D embossed relief.
  */
 @Composable
 fun AmountText(
@@ -908,9 +973,12 @@ fun AmountText(
     Text(
         text = text,
         color = color,
-        fontFamily = NumericFontFamily,
-        fontSize = fontSize,
-        fontWeight = fontWeight,
+        style = TextStyle(
+            fontFamily = NumericFontFamily,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            shadow = raisedTextShadow(3.4f)
+        ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
@@ -966,37 +1034,56 @@ data class NavDestinationItem(
 )
 
 /**
- * Pure milky-white sculpted Bottom Navigation Tray with a crystal-clear 3D WATER SURFACE TENSION
- * meniscus dome floating RIGHT ON TOP of the selected menu item:
- * - Switching tabs glides the transparent curved water dome with spring stretch physics.
- * - Tiny clear dew beads rest near unselected items and form magnetic surface-tension bridges
- *   as the water dome approaches and merges onto the selected item.
- * - Only the active icon and label carry subtle accent color; the entire dock & lens stay crystal white.
+ * Pure milky-white sculpted Bottom Navigation Tray with:
+ * - 4 main destinations (2 left, 2 right)
+ * - A larger, 3D raised crystal-porcelain center "+" Add Transaction button
+ * - Crystal-clear 3D water surface-tension meniscus dome gliding cleanly over the selected tab
+ *   with ZERO resting dots or tracking marks behind it!
+ * - Raised 3D embossed icons & labels.
  */
 @Composable
 fun SkeuoBottomBar(
     items: List<NavDestinationItem>,
     selectedId: String,
     onSelect: (String) -> Unit,
+    onCenterAction: (() -> Unit)? = null,
+    centerActionIcon: ImageVector? = null,
+    centerActionDescription: String = "Add Transaction",
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
-    val selectedIndex = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
+    val hasCenter = onCenterAction != null && centerActionIcon != null
+    val slotCount = if (hasCenter) items.size + 1 else items.size
+    val centerSlotIndex = if (hasCenter) items.size / 2 else -1
+
+    val activeItemIdx = items.indexOfFirst { it.id == selectedId }
+    val activeSlotIdx = when {
+        activeItemIdx < 0 -> -1
+        hasCenter && activeItemIdx >= centerSlotIndex -> activeItemIdx + 1
+        else -> activeItemIdx
+    }
+    var lastValidSlot by remember { mutableIntStateOf(if (activeSlotIdx >= 0) activeSlotIdx else 0) }
+    LaunchedEffect(activeSlotIdx) {
+        if (activeSlotIdx >= 0) lastValidSlot = activeSlotIdx
+    }
+    val targetSlot = if (activeSlotIdx >= 0) activeSlotIdx else lastValidSlot
+    val animatedSlot by animateFloatAsState(
+        targetValue = targetSlot.toFloat(),
         animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
         label = "bottomWaterLensPos"
     )
-    val velocityApprox = kotlin.math.abs(selectedIndex.toFloat() - animatedIndex)
-    val stretchRatio = 1f + (velocityApprox * 0.16f).coerceAtMost(0.22f)
+    val velocityApprox = kotlin.math.abs(targetSlot.toFloat() - animatedSlot)
+    val stretchRatio = 1f + (velocityApprox * 0.14f).coerceAtMost(0.18f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFFFFFFFF))
+            .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
+        // White sculpted porcelain bottom tray
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1007,80 +1094,155 @@ fun SkeuoBottomBar(
                 .border(1.4.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFFDCE1EA))), RoundedCornerShape(28.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
-            val count = items.size.coerceAtLeast(1)
+            val count = slotCount.coerceAtLeast(1)
             val slotW = constraints.maxWidth.toFloat() / count
             val trayH = constraints.maxHeight.toFloat()
             val centerY = trayH * 0.5f
 
-            // Layer 1: Pure-white menu items (icon + label magnified gently under the water lens)
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items.forEachIndexed { idx, item ->
-                    val active = idx == selectedIndex
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (active) 1.10f else 0.96f,
-                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
-                        label = "navIconBounce"
-                    )
-                    val interactionSource = remember { MutableInteractionSource() }
+                for (slot in 0 until count) {
+                    if (hasCenter && slot == centerSlotIndex) {
+                        Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
+                    } else {
+                        val itemIdx = if (hasCenter && slot > centerSlotIndex) slot - 1 else slot
+                        val item = items[itemIdx]
+                        val active = activeItemIdx == itemIdx
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (active) 1.09f else 0.96f,
+                            animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
+                            label = "navIconBounce"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(
-                                role = Role.Tab,
-                                indication = null,
-                                interactionSource = interactionSource
-                            ) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onSelect(item.id)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.scale(iconScale)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(
+                                    role = Role.Tab,
+                                    indication = null,
+                                    interactionSource = interactionSource
+                                ) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onSelect(item.id)
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = if (active) item.selectedIcon else item.icon,
-                                contentDescription = item.label,
-                                tint = if (active) GlassPurpleDeep else InkMuted,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (active) GlassPurpleDeep else InkMuted,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 10.sp
-                                ),
-                                maxLines = 1
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.scale(iconScale)
+                            ) {
+                                Raised3DIcon(
+                                    imageVector = if (active) item.selectedIcon else item.icon,
+                                    contentDescription = item.label,
+                                    tint = if (active) GlassPurpleDeep else InkMuted,
+                                    size = 21.dp,
+                                    depth = if (active) 1.4.dp else 1.0.dp
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = if (active) GlassPurpleDeep else InkMuted,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 10.sp,
+                                        shadow = raisedTextShadow(if (active) 3.2f else 2.0f)
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Layer 2 (ON TOP): Crystal-clear 3D water surface-tension dome over the selected item
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val anchors = (0 until count).map { idx ->
-                    Offset(idx * slotW + slotW / 2f, centerY)
+            // Crystal-clear 3D water surface-tension dome ONLY when a bottom tab is active (no tracking marks!)
+            if (activeSlotIdx >= 0) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val activeX = animatedSlot * slotW + slotW / 2f
+                    drawClearWaterLensOverlay(
+                        anchorCenters = emptyList(),
+                        activeCenter = Offset(activeX, centerY),
+                        lensRadiusX = (slotW * 0.45f).coerceAtMost(42.dp.toPx()),
+                        lensRadiusY = (trayH * 0.46f).coerceAtMost(28.dp.toPx()),
+                        magneticReach = 0f,
+                        stretchRatio = stretchRatio,
+                        verticalAxis = false
+                    )
                 }
-                val activeX = animatedIndex * slotW + slotW / 2f
+            }
+        }
 
-                drawClearWaterLensOverlay(
-                    anchorCenters = anchors,
-                    activeCenter = Offset(activeX, centerY),
-                    lensRadiusX = (slotW * 0.44f).coerceAtMost(42.dp.toPx()),
-                    lensRadiusY = (trayH * 0.46f).coerceAtMost(28.dp.toPx()),
-                    magneticReach = slotW * 1.18f,
-                    stretchRatio = stretchRatio,
-                    verticalAxis = false
+        // Larger 3D raised center Add Transaction button sitting proud on top of the tray
+        if (hasCenter) {
+            val interactionSource = remember { MutableInteractionSource() }
+            val pressed by interactionSource.collectIsPressedAsState()
+            val btnScale by animateFloatAsState(
+                targetValue = if (pressed) 0.92f else 1f,
+                animationSpec = spring(stiffness = 520f, dampingRatio = 0.62f),
+                label = "centerAddScale"
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-12).dp)
+                    .size(66.dp)
+                    .scale(btnScale)
+                    .shadow(
+                        elevation = if (pressed) 5.dp else 16.dp,
+                        shape = CircleShape,
+                        ambientColor = ShadowAmbient,
+                        spotColor = ShadowPurpleGlow
+                    )
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color.White, Color(0xFFF6F8FC), Color(0xFFE7ECF5)),
+                            center = Offset(34f, 24f),
+                            radius = 125f
+                        )
+                    )
+                    .border(
+                        width = 2.dp,
+                        brush = Brush.verticalGradient(listOf(Color.White, GlassPurpleCore.copy(alpha = 0.42f))),
+                        shape = CircleShape
+                    )
+                    .drawWithContent {
+                        drawContent()
+                        // Subtle clear water dome glint across top of raised "+" orb
+                        drawArc(
+                            brush = Brush.linearGradient(
+                                listOf(Color.White.copy(alpha = 0.96f), Color.Transparent)
+                            ),
+                            startAngle = 200f,
+                            sweepAngle = 105f,
+                            useCenter = false,
+                            topLeft = Offset(9.dp.toPx(), 6.dp.toPx()),
+                            size = Size(size.width - 18.dp.toPx(), size.height * 0.46f),
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(bounded = true, color = GlassPurpleCore.copy(alpha = 0.16f)),
+                        role = Role.Button
+                    ) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onCenterAction?.invoke()
+                    }
+                    .testTag("fab_add_transaction"),
+                contentAlignment = Alignment.Center
+            ) {
+                Raised3DIcon(
+                    imageVector = centerActionIcon!!,
+                    contentDescription = centerActionDescription,
+                    tint = GlassPurpleDeep,
+                    size = 31.dp,
+                    depth = 1.6.dp
                 )
             }
         }
@@ -1089,98 +1251,121 @@ fun SkeuoBottomBar(
 
 /**
  * Adaptive tablet/foldable left navigation rail with crystal-clear 3D water surface-tension dome
- * floating on top of the selected item.
+ * floating on top of the selected item (zero tracking marks!) + raised 3D icons/labels.
  */
 @Composable
 fun SkeuoNavRail(
     items: List<NavDestinationItem>,
     selectedId: String,
     onSelect: (String) -> Unit,
+    onCenterAction: (() -> Unit)? = null,
+    centerActionIcon: ImageVector? = null,
     modifier: Modifier = Modifier
 ) {
-    val selectedIndex = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val selectedIndex = items.indexOfFirst { it.id == selectedId }
+    var lastValidIdx by remember { mutableIntStateOf(if (selectedIndex >= 0) selectedIndex else 0) }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) lastValidIdx = selectedIndex
+    }
+    val targetIdx = if (selectedIndex >= 0) selectedIndex else lastValidIdx
     val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
+        targetValue = targetIdx.toFloat(),
         animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
         label = "railWaterLensPos"
     )
-    val stretchRatio = 1f + (kotlin.math.abs(selectedIndex.toFloat() - animatedIndex) * 0.16f).coerceAtMost(0.22f)
+    val stretchRatio = 1f + (kotlin.math.abs(targetIdx.toFloat() - animatedIndex) * 0.14f).coerceAtMost(0.18f)
 
-    BoxWithConstraints(
+    Column(
         modifier = modifier
             .fillMaxHeight()
             .width(92.dp)
             .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FB))))
             .border(width = 1.dp, color = PearlRim)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-            .padding(vertical = 24.dp, horizontal = 8.dp)
+            .padding(vertical = 20.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val count = items.size.coerceAtLeast(1)
-        val slotH = 68.dp
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val stepPx = with(density) { slotH.toPx() }
-        val centerX = with(density) { constraints.maxWidth.toFloat() / 2f }
+        if (onCenterAction != null && centerActionIcon != null) {
+            SkeuoIconButton(
+                icon = centerActionIcon,
+                contentDescription = "Add Transaction",
+                tint = GlassPurpleDeep,
+                selected = true,
+                onClick = onCenterAction,
+                visualSize = 52.dp,
+                modifier = Modifier.size(56.dp).testTag("fab_add_transaction")
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
-        Column(modifier = Modifier.fillMaxWidth()) {
-            items.forEachIndexed { idx, item ->
-                val active = idx == selectedIndex
-                val iconScale by animateFloatAsState(
-                    targetValue = if (active) 1.08f else 0.96f,
-                    animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
-                    label = "railIconScale"
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(slotH)
-                        .clickable(
-                            role = Role.Tab,
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) { onSelect(item.id) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val count = items.size.coerceAtLeast(1)
+            val slotH = 68.dp
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val stepPx = with(density) { slotH.toPx() }
+            val centerX = with(density) { constraints.maxWidth.toFloat() / 2f }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                items.forEachIndexed { idx, item ->
+                    val active = idx == selectedIndex
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (active) 1.08f else 0.96f,
+                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
+                        label = "railIconScale"
+                    )
                     Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(slotH)
+                            .clickable(
+                                role = Role.Tab,
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() }
+                            ) { onSelect(item.id) },
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.scale(iconScale)
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = if (active) item.selectedIcon else item.icon,
-                            contentDescription = item.label,
-                            tint = if (active) GlassPurpleDeep else InkMuted,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = if (active) GlassPurpleDeep else InkMuted,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 10.sp
-                            ),
-                            maxLines = 1
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.scale(iconScale)
+                        ) {
+                            Raised3DIcon(
+                                imageVector = if (active) item.selectedIcon else item.icon,
+                                contentDescription = item.label,
+                                tint = if (active) GlassPurpleDeep else InkMuted,
+                                size = 22.dp,
+                                depth = if (active) 1.35.dp else 1.0.dp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (active) GlassPurpleDeep else InkMuted,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 10.sp,
+                                    shadow = raisedTextShadow(if (active) 3.0f else 1.8f)
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Clear 3D water surface-tension dome floating ON TOP of the active rail destination
-        Canvas(modifier = Modifier.fillMaxWidth().height(slotH * count)) {
-            val anchors = (0 until count).map { idx ->
-                Offset(centerX, idx * stepPx + stepPx / 2f)
+            if (selectedIndex >= 0) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(slotH * count)) {
+                    val activeY = animatedIndex * stepPx + stepPx / 2f
+                    drawClearWaterLensOverlay(
+                        anchorCenters = emptyList(),
+                        activeCenter = Offset(centerX, activeY),
+                        lensRadiusX = (size.width * 0.46f).coerceAtMost(36.dp.toPx()),
+                        lensRadiusY = (stepPx * 0.44f).coerceAtMost(29.dp.toPx()),
+                        magneticReach = 0f,
+                        stretchRatio = stretchRatio,
+                        verticalAxis = true
+                    )
+                }
             }
-            val activeY = animatedIndex * stepPx + stepPx / 2f
-            drawClearWaterLensOverlay(
-                anchorCenters = anchors,
-                activeCenter = Offset(centerX, activeY),
-                lensRadiusX = (size.width * 0.46f).coerceAtMost(36.dp.toPx()),
-                lensRadiusY = (stepPx * 0.44f).coerceAtMost(29.dp.toPx()),
-                magneticReach = stepPx * 1.15f,
-                stretchRatio = stretchRatio,
-                verticalAxis = true
-            )
         }
     }
 }

@@ -3,6 +3,7 @@ package com.example
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -98,9 +99,12 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
             NavDestinationItem(MainTab.HOME.id, "Home", Icons.Outlined.Home, Icons.Rounded.Home),
             NavDestinationItem(MainTab.TRANSACTIONS.id, "Ledger", Icons.Outlined.ReceiptLong, Icons.Rounded.ReceiptLong),
             NavDestinationItem(MainTab.ACCOUNTS.id, "Accounts", Icons.Outlined.AccountBalanceWallet, Icons.Rounded.AccountBalanceWallet),
-            NavDestinationItem(MainTab.REPORTS.id, "Reports", Icons.Outlined.Assessment, Icons.Rounded.Assessment),
-            NavDestinationItem(MainTab.MORE.id, "More", Icons.Outlined.GridView, Icons.Rounded.GridView)
+            NavDestinationItem(MainTab.REPORTS.id, "Reports", Icons.Outlined.Assessment, Icons.Rounded.Assessment)
         )
+    }
+    val activeDrawerNavId = when {
+        selectedTab == MainTab.MORE && moreRoute != MoreRoute.HUB -> "more_${moreRoute.name}"
+        else -> "tab_${selectedTab.id}"
     }
 
     if (!isUnlocked) {
@@ -108,18 +112,37 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
         return
     }
 
+    val isDrawerFullyClosed = drawerState.currentValue == DrawerValue.Closed &&
+        drawerState.targetValue == DrawerValue.Closed &&
+        !drawerState.isAnimationRunning
+
     ModalNavigationDrawer(
         drawerState = drawerState,
+        scrimColor = Color(0x331E293B),
+        gesturesEnabled = true,
         drawerContent = {
-            if (drawerState.currentValue == DrawerValue.Open || drawerState.targetValue == DrawerValue.Open || drawerState.isAnimationRunning) {
-                AppDrawerContent(
-                    settings = settings,
-                    unreadAlertsCount = unreadAlertsCount,
-                    onNavigateTab = { vm.selectTab(it) },
-                    onNavigateMore = { vm.navigateMore(it) },
-                    onCloseDrawer = { scope.launch { drawerState.close() } }
-                )
-            }
+            AppDrawerContent(
+                settings = settings,
+                activeNavId = activeDrawerNavId,
+                unreadAlertsCount = unreadAlertsCount,
+                onNavigateTab = { tab ->
+                    vm.selectTab(tab)
+                },
+                onNavigateMore = { route ->
+                    vm.navigateMore(route)
+                },
+                onTogglePin = {
+                    vm.toggleDrawerPinned()
+                },
+                onCloseDrawer = {
+                    scope.launch {
+                        if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) {
+                            drawerState.close()
+                        }
+                    }
+                },
+                isClosed = isDrawerFullyClosed
+            )
         }
     ) {
         BoxWithConstraints(
@@ -142,16 +165,6 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
                     }
                 },
                 contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                floatingActionButton = {
-                    if (selectedTab == MainTab.TRANSACTIONS) {
-                        LiquidGlassFab(
-                            onClick = { vm.openQuickAdd(TransactionType.EXPENSE) },
-                            modifier = Modifier
-                                .padding(bottom = if (isExpanded) 12.dp else 4.dp)
-                                .testTag("fab_add_transaction")
-                        )
-                    }
-                },
                 bottomBar = {
                     if (!isExpanded) {
                         SkeuoBottomBar(
@@ -159,7 +172,10 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
                             selectedId = selectedTab.id,
                             onSelect = { id ->
                                 MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
-                            }
+                            },
+                            onCenterAction = { vm.openQuickAdd(TransactionType.EXPENSE) },
+                            centerActionIcon = Icons.Rounded.Add,
+                            centerActionDescription = "Add Transaction"
                         )
                     }
                 }
@@ -170,13 +186,25 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
                         .background(MilkyWhite)
                         .padding(innerPadding)
                 ) {
-                    if (isExpanded) {
+                    if (settings.drawerPinned) {
+                        PinnedSideNavBar(
+                            settings = settings,
+                            activeNavId = activeDrawerNavId,
+                            unreadAlertsCount = unreadAlertsCount,
+                            onNavigateTab = { vm.selectTab(it) },
+                            onNavigateMore = { vm.navigateMore(it) },
+                            onOpenFullDrawer = { scope.launch { drawerState.open() } },
+                            onUnpin = { vm.setDrawerPinned(false) }
+                        )
+                    } else if (isExpanded) {
                         SkeuoNavRail(
                             items = navItems,
                             selectedId = selectedTab.id,
                             onSelect = { id ->
                                 MainTab.entries.firstOrNull { it.id == id }?.let { vm.selectTab(it) }
-                            }
+                            },
+                            onCenterAction = { vm.openQuickAdd(TransactionType.EXPENSE) },
+                            centerActionIcon = Icons.Rounded.Add
                         )
                     }
 
@@ -230,6 +258,10 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
                     }
                 }
             }
+        }
+
+        BackHandler(enabled = drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) {
+            scope.launch { drawerState.close() }
         }
     }
 

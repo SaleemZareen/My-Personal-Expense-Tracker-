@@ -37,7 +37,8 @@ data class UserSettings(
     val travelCurrencyCode: String = "USD",
     val travelCurrencySymbol: String = "$",
     val travelExchangeRate: Double = 278.0,
-    val travelLocation: String = ""
+    val travelLocation: String = "",
+    val drawerPinned: Boolean = false
 )
 
 class UserPreferences(private val context: Context) {
@@ -62,6 +63,7 @@ class UserPreferences(private val context: Context) {
         val TRAVEL_CURRENCY_SYMBOL = stringPreferencesKey("travel_currency_symbol")
         val TRAVEL_EXCHANGE_RATE = doublePreferencesKey("travel_exchange_rate")
         val TRAVEL_LOCATION = stringPreferencesKey("travel_location")
+        val DRAWER_PINNED = booleanPreferencesKey("drawer_pinned")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -85,7 +87,8 @@ class UserPreferences(private val context: Context) {
             travelCurrencyCode = prefs[Keys.TRAVEL_CURRENCY_CODE] ?: "USD",
             travelCurrencySymbol = prefs[Keys.TRAVEL_CURRENCY_SYMBOL] ?: "$",
             travelExchangeRate = prefs[Keys.TRAVEL_EXCHANGE_RATE] ?: 278.0,
-            travelLocation = prefs[Keys.TRAVEL_LOCATION] ?: ""
+            travelLocation = prefs[Keys.TRAVEL_LOCATION] ?: "",
+            drawerPinned = prefs[Keys.DRAWER_PINNED] ?: false
         )
     }
 
@@ -163,6 +166,10 @@ class UserPreferences(private val context: Context) {
             it[Keys.TRAVEL_EXCHANGE_RATE] = exchangeRate.coerceAtLeast(0.0001)
             it[Keys.TRAVEL_LOCATION] = location.trim()
         }
+    }
+
+    suspend fun setDrawerPinned(pinned: Boolean) {
+        context.settingsDataStore.edit { it[Keys.DRAWER_PINNED] = pinned }
     }
 
     fun verifyPin(pin: String, storedHash: String): Boolean {

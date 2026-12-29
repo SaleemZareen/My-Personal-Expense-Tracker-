@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import android.content.Intent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,45 +13,181 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.UserSettings
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.MainTab
 import com.example.ui.viewmodel.MoreRoute
+import kotlin.math.abs
+
+private data class DrawerNavItem(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val badgeText: String? = null,
+    val tagSuffix: String = label.lowercase().replace(" ", "_").replace("&", "and"),
+    val isShareAction: Boolean = false,
+    val onSelect: () -> Unit
+)
 
 @Composable
-fun AppDrawerContent(
+private fun buildDrawerItems(
     settings: UserSettings,
     unreadAlertsCount: Int,
     onNavigateTab: (MainTab) -> Unit,
     onNavigateMore: (MoreRoute) -> Unit,
     onCloseDrawer: () -> Unit,
+    onShare: () -> Unit
+): List<DrawerNavItem> = remember(settings.travelModeEnabled, unreadAlertsCount) {
+    listOf(
+        DrawerNavItem("tab_${MainTab.ACCOUNTS.id}", "Accounts", Icons.Rounded.AccountBalance, OrbBlueCore) {
+            onNavigateTab(MainTab.ACCOUNTS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.CATEGORIES.name}", "Category", Icons.Rounded.Category, OrbPurpleCore) {
+            onNavigateMore(MoreRoute.CATEGORIES); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.BUDGETS.name}", "Budgets", Icons.Rounded.PieChart, OrbPurpleCore) {
+            onNavigateMore(MoreRoute.BUDGETS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.GOALS.name}", "Savings Goals", Icons.Rounded.Diamond, IncomeGreen) {
+            onNavigateMore(MoreRoute.GOALS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.DEBTS.name}", "Debts & Lending", Icons.Rounded.Handshake, OrbOrangeCore) {
+            onNavigateMore(MoreRoute.DEBTS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.RECURRING.name}", "Recurring Rules", Icons.Rounded.Repeat, OrbBlueCore) {
+            onNavigateMore(MoreRoute.RECURRING); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.CONTACTS.name}", "Contacts", Icons.Rounded.People, OrbBlueCore) {
+            onNavigateMore(MoreRoute.CONTACTS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.REMINDERS.name}", "Reminder", Icons.Rounded.Alarm, OrbOrangeCore) {
+            onNavigateMore(MoreRoute.REMINDERS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.EVENTS.name}", "Events", Icons.Rounded.Event, OrbPurpleCore) {
+            onNavigateMore(MoreRoute.EVENTS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.INVESTMENTS.name}", "Investment", Icons.Rounded.TrendingUp, IncomeGreen) {
+            onNavigateMore(MoreRoute.INVESTMENTS); onCloseDrawer()
+        },
+        DrawerNavItem(
+            "more_${MoreRoute.TRAVEL_MODE.name}",
+            "Travel Mode",
+            Icons.Rounded.FlightTakeoff,
+            OrbBlueCore,
+            badgeText = if (settings.travelModeEnabled) "ON" else null
+        ) {
+            onNavigateMore(MoreRoute.TRAVEL_MODE); onCloseDrawer()
+        },
+        DrawerNavItem(
+            "more_${MoreRoute.NOTIFICATIONS.name}",
+            "Notifications",
+            Icons.Rounded.Notifications,
+            ExpenseRed,
+            badgeText = if (unreadAlertsCount > 0) "$unreadAlertsCount" else null
+        ) {
+            onNavigateMore(MoreRoute.NOTIFICATIONS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.MIGRATION.name}", "Migration Center", Icons.Rounded.UploadFile, OrbPurpleCore) {
+            onNavigateMore(MoreRoute.MIGRATION); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.BACKUP.name}", "Backup & Restore", Icons.Rounded.Security, OrbBlueCore) {
+            onNavigateMore(MoreRoute.BACKUP); onCloseDrawer()
+        },
+        DrawerNavItem("action_invite", "Invite Friends & Family", Icons.Rounded.Share, IncomeGreen, isShareAction = true) {
+            onCloseDrawer(); onShare()
+        },
+        DrawerNavItem("more_${MoreRoute.SETTINGS.name}", "Settings", Icons.Rounded.Settings, InkSecondary) {
+            onNavigateMore(MoreRoute.SETTINGS); onCloseDrawer()
+        },
+        DrawerNavItem("more_${MoreRoute.ABOUT.name}", "About & Help", Icons.Rounded.Info, OrbBlueCore) {
+            onNavigateMore(MoreRoute.ABOUT); onCloseDrawer()
+        }
+    )
+}
+
+/**
+ * Full slide-out Side Navigation Drawer holding ALL app modules (including former "More" content),
+ * with crystal-clear 3D water surface-tension selection matching the bottom bar, raised 3D icons/text,
+ * and a Pin / Unpin toggle to dock it as an icon-only rail.
+ */
+@Composable
+fun AppDrawerContent(
+    settings: UserSettings,
+    activeNavId: String,
+    unreadAlertsCount: Int,
+    onNavigateTab: (MainTab) -> Unit,
+    onNavigateMore: (MoreRoute) -> Unit,
+    onTogglePin: () -> Unit,
+    onCloseDrawer: () -> Unit,
+    isClosed: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showPrivacyDialog by remember { mutableStateOf(false) }
 
+    val shareAction = {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "I manage my personal finances, budgets, debts, and reports offline with My Finance Manager."
+            )
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Invite Friends & Family"))
+    }
+
+    val drawerItems = buildDrawerItems(
+        settings = settings,
+        unreadAlertsCount = unreadAlertsCount,
+        onNavigateTab = onNavigateTab,
+        onNavigateMore = onNavigateMore,
+        onCloseDrawer = onCloseDrawer,
+        onShare = shareAction
+    )
+
+    val activeIndex = drawerItems.indexOfFirst { it.id == activeNavId }
+    var lastValidIdx by remember { mutableIntStateOf(if (activeIndex >= 0) activeIndex else 0) }
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0) lastValidIdx = activeIndex
+    }
+    val targetIdx = if (activeIndex >= 0) activeIndex else lastValidIdx
+    val animatedIndex by animateFloatAsState(
+        targetValue = targetIdx.toFloat(),
+        animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
+        label = "drawerWaterLensPos"
+    )
+    val stretchRatio = 1f + (abs(targetIdx.toFloat() - animatedIndex) * 0.14f).coerceAtMost(0.18f)
+
+    val rowHeight = 52.dp
+    val density = LocalDensity.current
+
     ModalDrawerSheet(
         modifier = modifier
             .widthIn(max = 310.dp)
             .fillMaxHeight()
-            .shadow(18.dp, RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp), ambientColor = ShadowAmbient, spotColor = ShadowKey),
+            .then(if (isClosed) Modifier.clearAndSetSemantics {} else Modifier),
         drawerContainerColor = MilkyWhite,
         drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     ) {
@@ -63,8 +202,43 @@ fun AppDrawerContent(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Menu",
+                    style = MaterialTheme.typography.titleMedium.copy(shadow = raisedTextShadow(3.0f)),
+                    fontWeight = FontWeight.Bold,
+                    color = InkPrimary,
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SkeuoIconButton(
+                        icon = if (settings.drawerPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (settings.drawerPinned) "Unpin menu" else "Pin menu as icons",
+                        selected = settings.drawerPinned,
+                        onClick = {
+                            onTogglePin()
+                            onCloseDrawer()
+                        },
+                        tint = if (settings.drawerPinned) GlassPurpleDeep else InkSecondary,
+                        visualSize = 38.dp,
+                        modifier = Modifier.testTag("drawer_pin_button")
+                    )
+                    SkeuoIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close menu",
+                        onClick = onCloseDrawer,
+                        visualSize = 38.dp,
+                        modifier = Modifier.testTag("drawer_close_button")
+                    )
+                }
+            }
+
             // Profile Header Card (matches PDF p.1 in pure white porcelain)
             MilkyCard(
                 cornerRadius = 22.dp,
@@ -82,8 +256,8 @@ fun AppDrawerContent(
                         lightColor = OrbPurpleLight,
                         coreColor = GlassPurpleCore,
                         deepColor = OrbPurpleDeep,
-                        size = 48.dp,
-                        iconSize = 24.dp,
+                        size = 46.dp,
+                        iconSize = 23.dp,
                         isCircle = false,
                         contentDescription = "Profile"
                     )
@@ -91,7 +265,7 @@ fun AppDrawerContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             settings.profileName.ifBlank { "Personal Profile" },
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = raisedTextShadow(2.8f)),
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary,
                             maxLines = 1,
@@ -99,115 +273,117 @@ fun AppDrawerContent(
                         )
                         Text(
                             settings.profileEmail.ifBlank { "Tap to set profile details" },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(shadow = raisedTextShadow(1.8f)),
                             color = InkSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+                    Raised3DIcon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = InkMuted,
+                        size = 18.dp,
+                        depth = 0.8.dp
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            DrawerMenuRow(
-                icon = Icons.Rounded.AccountBalance,
-                iconTint = OrbBlueCore,
-                label = "Accounts",
-                onClick = { onNavigateTab(MainTab.ACCOUNTS); onCloseDrawer() }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.Category,
-                iconTint = OrbPurpleCore,
-                label = "Category",
-                onClick = { onNavigateMore(MoreRoute.CATEGORIES); onCloseDrawer() }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.Alarm,
-                iconTint = OrbOrangeCore,
-                label = "Reminder",
-                onClick = { onNavigateMore(MoreRoute.REMINDERS); onCloseDrawer() }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.FlightTakeoff,
-                iconTint = OrbBlueCore,
-                label = "Travel Mode",
-                badgeText = if (settings.travelModeEnabled) "ON" else null,
-                onClick = { onNavigateMore(MoreRoute.TRAVEL_MODE); onCloseDrawer() }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.Notifications,
-                iconTint = ExpenseRed,
-                label = "Notifications",
-                badgeText = if (unreadAlertsCount > 0) "$unreadAlertsCount" else null,
-                onClick = { onNavigateMore(MoreRoute.NOTIFICATIONS); onCloseDrawer() }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.TrendingUp,
-                iconTint = IncomeGreen,
-                label = "Investment",
-                onClick = { onNavigateMore(MoreRoute.INVESTMENTS); onCloseDrawer() }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.Event,
-                iconTint = OrbPurpleCore,
-                label = "Events",
-                onClick = { onNavigateMore(MoreRoute.EVENTS); onCloseDrawer() }
-            )
+            // Vertical list with exact same crystal-clear 3D water surface tension lens overlay!
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stepPx = with(density) { rowHeight.toPx() }
+                val totalH = rowHeight * drawerItems.size
 
-            HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    drawerItems.forEachIndexed { idx, item ->
+                        val active = idx == activeIndex
+                        val itemScale by animateFloatAsState(
+                            targetValue = if (active) 1.02f else 1f,
+                            animationSpec = spring(stiffness = 380f, dampingRatio = 0.65f),
+                            label = "drawerItemScale"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeight)
+                                .scale(itemScale)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable(onClick = item.onSelect)
+                                .padding(horizontal = 10.dp)
+                                .testTag("drawer_item_${item.tagSuffix}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidOrbIcon(
+                                icon = item.icon,
+                                lightColor = item.tint,
+                                coreColor = if (active) GlassPurpleDeep else item.tint,
+                                deepColor = item.tint,
+                                size = 36.dp,
+                                iconSize = 18.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                item.label,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = if (active) GlassPurpleDeep else InkPrimary,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    shadow = raisedTextShadow(if (active) 3.1f else 2.1f)
+                                ),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!item.badgeText.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                        .border(1.dp, GlassPurpleCore.copy(alpha = 0.28f), CircleShape)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        item.badgeText,
+                                        style = MaterialTheme.typography.labelSmall.copy(shadow = raisedTextShadow(1.8f)),
+                                        color = GlassPurpleCore,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
-            DrawerMenuRow(
-                icon = Icons.Rounded.Share,
-                iconTint = IncomeGreen,
-                label = "Invite Friends & Family",
-                onClick = {
-                    onCloseDrawer()
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(
-                            Intent.EXTRA_TEXT,
-                            "I manage my personal finances, budgets, debts, and reports offline with My Finance Manager."
+                if (activeIndex >= 0) {
+                    Canvas(modifier = Modifier.fillMaxWidth().height(totalH)) {
+                        val activeY = animatedIndex * stepPx + stepPx / 2f
+                        drawClearWaterLensOverlay(
+                            anchorCenters = emptyList(),
+                            activeCenter = Offset(size.width / 2f, activeY),
+                            lensRadiusX = size.width * 0.49f,
+                            lensRadiusY = (stepPx * 0.44f).coerceAtMost(23.dp.toPx()),
+                            magneticReach = 0f,
+                            stretchRatio = stretchRatio,
+                            verticalAxis = true
                         )
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, "Invite Friends & Family"))
                 }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.Settings,
-                iconTint = InkSecondary,
-                label = "Settings",
-                onClick = { onNavigateMore(MoreRoute.SETTINGS); onCloseDrawer() }
-            )
+            }
 
-            HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
-
-            DrawerMenuRow(
-                icon = Icons.Rounded.Info,
-                iconTint = OrbBlueCore,
-                label = "About",
-                onClick = { onNavigateMore(MoreRoute.ABOUT); onCloseDrawer() }
-            )
-            DrawerMenuRow(
-                icon = Icons.Rounded.HelpOutline,
-                iconTint = OrbOrangeCore,
-                label = "Help",
-                onClick = { onNavigateMore(MoreRoute.ABOUT); onCloseDrawer() }
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
 
             Column(modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text(
                     "Offline Vault • Local SQLite",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(shadow = raisedTextShadow(1.6f)),
                     color = InkMuted
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     "Privacy Policy",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(shadow = raisedTextShadow(2.0f)),
                     color = GlassPurpleCore,
                     fontWeight = FontWeight.SemiBold,
                     textDecoration = TextDecoration.Underline,
@@ -241,52 +417,151 @@ fun AppDrawerContent(
     }
 }
 
+/**
+ * Compact pinned icon-only Side Navigation Bar docked on the left edge when user pins the drawer.
+ * Features the exact same crystal-clear 3D water surface-tension selection dome gliding vertically
+ * (zero tracking marks!) and raised 3D embossed icons.
+ */
 @Composable
-private fun DrawerMenuRow(
-    icon: ImageVector,
-    iconTint: Color,
-    label: String,
-    badgeText: String? = null,
-    onClick: () -> Unit
+fun PinnedSideNavBar(
+    settings: UserSettings,
+    activeNavId: String,
+    unreadAlertsCount: Int,
+    onNavigateTab: (MainTab) -> Unit,
+    onNavigateMore: (MoreRoute) -> Unit,
+    onOpenFullDrawer: () -> Unit,
+    onUnpin: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp)
-            .testTag("drawer_item_${label.lowercase().replace(" ", "_").replace("&", "and")}"),
-        verticalAlignment = Alignment.CenterVertically
+    val context = LocalContext.current
+    val shareAction = {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "I manage my personal finances, budgets, debts, and reports offline with My Finance Manager."
+            )
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Invite Friends & Family"))
+    }
+    val drawerItems = buildDrawerItems(
+        settings = settings,
+        unreadAlertsCount = unreadAlertsCount,
+        onNavigateTab = onNavigateTab,
+        onNavigateMore = onNavigateMore,
+        onCloseDrawer = {},
+        onShare = shareAction
+    )
+
+    val activeIndex = drawerItems.indexOfFirst { it.id == activeNavId }
+    var lastValidIdx by remember { mutableIntStateOf(if (activeIndex >= 0) activeIndex else 0) }
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0) lastValidIdx = activeIndex
+    }
+    val targetIdx = if (activeIndex >= 0) activeIndex else lastValidIdx
+    val animatedIndex by animateFloatAsState(
+        targetValue = targetIdx.toFloat(),
+        animationSpec = spring(stiffness = 220f, dampingRatio = 0.62f),
+        label = "pinnedRailWaterLensPos"
+    )
+    val stretchRatio = 1f + (abs(targetIdx.toFloat() - animatedIndex) * 0.14f).coerceAtMost(0.18f)
+
+    val slotH = 52.dp
+    val density = LocalDensity.current
+
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(62.dp)
+            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF7F9FC))))
+            .border(width = 1.dp, color = PearlRim)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LiquidOrbIcon(
-            icon = icon,
-            lightColor = iconTint,
-            coreColor = iconTint,
-            deepColor = iconTint,
-            size = 38.dp,
-            iconSize = 19.dp
+        SkeuoIconButton(
+            icon = Icons.Rounded.Menu,
+            contentDescription = "Expand menu",
+            onClick = onOpenFullDrawer,
+            visualSize = 38.dp,
+            modifier = Modifier.testTag("pinned_expand_button")
         )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = InkPrimary,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        SkeuoIconButton(
+            icon = Icons.Rounded.PushPin,
+            contentDescription = "Unpin menu",
+            selected = true,
+            onClick = onUnpin,
+            tint = GlassPurpleDeep,
+            visualSize = 34.dp,
+            modifier = Modifier.testTag("pinned_unpin_button")
         )
-        if (!badgeText.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.dp, GlassPurpleCore.copy(alpha = 0.25f), CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+        HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            val stepPx = with(density) { slotH.toPx() }
+            val totalH = slotH * drawerItems.size
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(badgeText, style = MaterialTheme.typography.labelSmall, color = GlassPurpleCore, fontWeight = FontWeight.Bold)
+                drawerItems.forEachIndexed { idx, item ->
+                    val active = idx == activeIndex
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (active) 1.12f else 0.96f,
+                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.60f),
+                        label = "pinnedIconScale"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(slotH)
+                            .clickable(onClick = item.onSelect)
+                            .testTag("pinned_item_${item.tagSuffix}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(modifier = Modifier.scale(iconScale), contentAlignment = Alignment.Center) {
+                            Raised3DIcon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = if (active) GlassPurpleDeep else item.tint,
+                                size = 21.dp,
+                                depth = if (active) 1.4.dp else 1.0.dp
+                            )
+                            if (!item.badgeText.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 5.dp, y = (-3).dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (item.badgeText == "ON") IncomeGreen else ExpenseRed)
+                                        .border(1.dp, Color.White, CircleShape)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeIndex >= 0) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(totalH)) {
+                    val activeY = animatedIndex * stepPx + stepPx / 2f
+                    drawClearWaterLensOverlay(
+                        anchorCenters = emptyList(),
+                        activeCenter = Offset(size.width / 2f, activeY),
+                        lensRadiusX = (size.width * 0.42f).coerceAtMost(24.dp.toPx()),
+                        lensRadiusY = (stepPx * 0.44f).coerceAtMost(22.dp.toPx()),
+                        magneticReach = 0f,
+                        stretchRatio = stretchRatio,
+                        verticalAxis = true
+                    )
+                }
             }
         }
     }

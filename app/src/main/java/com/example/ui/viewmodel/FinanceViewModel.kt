@@ -943,6 +943,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             notify(if (enabled) "Travel Mode ON ($currencyCode)" else "Travel Mode OFF")
         }
     }
+    fun setDrawerPinned(pinned: Boolean) {
+        viewModelScope.launch { preferences.setDrawerPinned(pinned) }
+    }
+    fun toggleDrawerPinned() {
+        viewModelScope.launch { preferences.setDrawerPinned(!settings.value.drawerPinned) }
+    }
     fun clearAllData() {
         viewModelScope.launch {
             repo.clearAllUserData()

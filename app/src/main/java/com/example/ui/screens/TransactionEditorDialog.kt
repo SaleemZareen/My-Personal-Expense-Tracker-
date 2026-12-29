@@ -9,6 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -315,7 +318,7 @@ fun TransactionEditorDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 LazyColumn(
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f, fill = false).testTag("editor_scroll_list"),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // PEOPLE TAB: Radio Pills Pay | Receive | Lend | Borrow (PDF p.18-19)
@@ -364,49 +367,57 @@ fun TransactionEditorDialog(
                                 }
                             }
                             if (!splitMode) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    matchingCategories.chunked(4).forEach { rowCats ->
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            rowCats.forEach { cat ->
-                                                val isSel = selectedCategoryId == cat.id
-                                                val glyphColor = CategoryIcons.colorFromHex(cat.colorHex)
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(if (isSel) Color.White else Color.Transparent)
-                                                        .border(
-                                                            width = if (isSel) 1.5.dp else 0.dp,
-                                                            color = if (isSel) GlassPurpleCore.copy(alpha = 0.55f) else Color.Transparent,
-                                                            shape = RoundedCornerShape(14.dp)
-                                                        )
-                                                        .clickable { selectedCategoryId = cat.id }
-                                                        .padding(vertical = 6.dp, horizontal = 2.dp)
-                                                ) {
-                                                    LiquidOrbIcon(
-                                                        icon = CategoryIcons.iconFor(cat.iconKey),
-                                                        lightColor = glyphColor,
-                                                        coreColor = glyphColor,
-                                                        deepColor = glyphColor,
-                                                        size = 44.dp,
-                                                        iconSize = 21.dp
-                                                    )
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(
-                                                        cat.name,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                                        color = if (isSel) GlassPurpleCore else InkPrimary,
-                                                        maxLines = 2,
-                                                        textAlign = TextAlign.Center,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        fontSize = 10.sp,
-                                                        lineHeight = 12.sp
-                                                    )
-                                                }
-                                            }
-                                            repeat(4 - rowCats.size) { Spacer(modifier = Modifier.weight(1f)) }
+                                LazyHorizontalGrid(
+                                    rows = GridCells.Fixed(3),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(252.dp)
+                                        .testTag("category_horizontal_grid"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+                                ) {
+                                    gridItems(matchingCategories, key = { it.id }) { cat ->
+                                        val isSel = selectedCategoryId == cat.id
+                                        val glyphColor = CategoryIcons.colorFromHex(cat.colorHex)
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                            modifier = Modifier
+                                                .width(78.dp)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(if (isSel) Color.White else Color.Transparent)
+                                                .border(
+                                                    width = if (isSel) 1.5.dp else 0.dp,
+                                                    color = if (isSel) GlassPurpleCore.copy(alpha = 0.55f) else Color.Transparent,
+                                                    shape = RoundedCornerShape(14.dp)
+                                                )
+                                                .clickable { selectedCategoryId = cat.id }
+                                                .padding(vertical = 5.dp, horizontal = 3.dp)
+                                        ) {
+                                            LiquidOrbIcon(
+                                                icon = CategoryIcons.iconFor(cat.iconKey),
+                                                lightColor = glyphColor,
+                                                coreColor = glyphColor,
+                                                deepColor = glyphColor,
+                                                size = 42.dp,
+                                                iconSize = 20.dp
+                                            )
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                cat.name,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    shadow = raisedTextShadow(if (isSel) 2.8f else 1.9f)
+                                                ),
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSel) GlassPurpleCore else InkPrimary,
+                                                maxLines = 2,
+                                                textAlign = TextAlign.Center,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 10.sp,
+                                                lineHeight = 12.sp
+                                            )
                                         }
                                     }
                                 }
@@ -503,17 +514,29 @@ fun TransactionEditorDialog(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                         }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(activeAccounts, key = { it.id }) { acc ->
+                        LazyHorizontalGrid(
+                            rows = GridCells.Fixed(2),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(158.dp)
+                                .testTag("account_horizontal_grid"),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+                        ) {
+                            gridItems(activeAccounts, key = { it.id }) { acc ->
                                 val isSel = selectedAccountId == acc.id
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                     modifier = Modifier
-                                        .width(72.dp)
+                                        .width(82.dp)
+                                        .fillMaxHeight()
                                         .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isSel) Color.White else Color.Transparent)
                                         .border(if (isSel) 1.5.dp else 0.dp, if (isSel) GlassPurpleCore else Color.Transparent, RoundedCornerShape(14.dp))
                                         .clickable { selectedAccountId = acc.id }
-                                        .padding(vertical = 6.dp, horizontal = 2.dp)
+                                        .padding(vertical = 5.dp, horizontal = 3.dp)
                                 ) {
                                     LiquidOrbIcon(
                                         icon = when (acc.type) {
@@ -529,28 +552,46 @@ fun TransactionEditorDialog(
                                         iconSize = 20.dp
                                     )
                                     Spacer(modifier = Modifier.height(3.dp))
-                                    Text(acc.name, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        acc.name,
+                                        style = MaterialTheme.typography.labelSmall.copy(shadow = raisedTextShadow(if (isSel) 2.8f else 1.8f)),
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) GlassPurpleDeep else InkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
                     }
 
-                    // Transfer Pay To (Accounts)
+                    // Transfer Pay To (Accounts) — 2-row horizontal scroll
                     if (mode == TransactionType.TRANSFER && activeAccounts.size > 1) {
                         item {
                             Text("Pay To", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
                             Spacer(modifier = Modifier.height(6.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(activeAccounts.filter { it.id != selectedAccountId }, key = { it.id }) { acc ->
+                            LazyHorizontalGrid(
+                                rows = GridCells.Fixed(2),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(158.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+                            ) {
+                                gridItems(activeAccounts.filter { it.id != selectedAccountId }, key = { it.id }) { acc ->
                                     val isSel = toAccountId == acc.id
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
                                         modifier = Modifier
-                                            .width(72.dp)
+                                            .width(82.dp)
+                                            .fillMaxHeight()
                                             .clip(RoundedCornerShape(14.dp))
+                                            .background(if (isSel) Color.White else Color.Transparent)
                                             .border(if (isSel) 1.5.dp else 0.dp, if (isSel) IncomeGreen else Color.Transparent, RoundedCornerShape(14.dp))
                                             .clickable { toAccountId = acc.id }
-                                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                                            .padding(vertical = 5.dp, horizontal = 3.dp)
                                     ) {
                                         LiquidOrbIcon(
                                             icon = if (acc.type == AccountType.CASH) Icons.Rounded.Payments else Icons.Rounded.AccountBalance,
@@ -561,7 +602,14 @@ fun TransactionEditorDialog(
                                             iconSize = 20.dp
                                         )
                                         Spacer(modifier = Modifier.height(3.dp))
-                                        Text(acc.name, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            acc.name,
+                                            style = MaterialTheme.typography.labelSmall.copy(shadow = raisedTextShadow(if (isSel) 2.8f else 1.8f)),
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSel) IncomeGreen else InkPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }

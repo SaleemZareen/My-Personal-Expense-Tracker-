@@ -393,11 +393,13 @@ fun DashboardScreen(
             // Metaball Merging Period Selector (live stationary droplets + magnetic pull & liquid bridge!)
             item {
                 val quickPeriods = listOf(PeriodFilter.TODAY, PeriodFilter.THIS_WEEK, PeriodFilter.THIS_MONTH, PeriodFilter.THIS_YEAR)
-                val pIdx = quickPeriods.indexOf(selectedPeriod).coerceAtLeast(2)
+                val rawIdx = quickPeriods.indexOf(selectedPeriod)
+                val pIdx = if (rawIdx >= 0) rawIdx else 2
                 GooeySegmentedMenu(
                     options = listOf("Today", "Week", "Month", "Year"),
                     selectedIndex = pIdx,
-                    onSelect = { idx -> vm.setPeriod(quickPeriods[idx]) }
+                    onSelect = { idx -> vm.setPeriod(quickPeriods[idx]) },
+                    modifier = Modifier.testTag("dashboard_period_selector")
                 )
             }
 
