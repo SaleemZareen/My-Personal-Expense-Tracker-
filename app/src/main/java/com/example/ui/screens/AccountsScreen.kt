@@ -727,6 +727,8 @@ fun AccountStatementFullScreen(
                         numberFormat = settings.numberFormat,
                         dateFormat = settings.dateFormat,
                         hideBalances = settings.hideBalances,
+                        account = accMap[tx.accountId],
+                        toAccount = tx.toAccountId?.let { accMap[it] },
                         onClick = { onOpenTransactionDetail(tx) }
                     )
                 }

@@ -20,10 +20,10 @@ class SettingsParityTest {
 
     @Test
     fun formatAmountWithPrecision_supportsZeroToThreeDecimalsInPkAndIntl() {
-        assertEquals("Rs. 1,25,001", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 0))
-        assertEquals("Rs. 1,25,000.5", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 1))
-        assertEquals("Rs. 1,25,000.50", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 2))
-        assertEquals("Rs. 1,25,000.500", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 3))
+        assertEquals("Rs. 125,001", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 0))
+        assertEquals("Rs. 125,000.5", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 1))
+        assertEquals("Rs. 125,000.50", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 2))
+        assertEquals("Rs. 125,000.500", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "PK", decimalPlaces = 3))
 
         assertEquals("Rs. 125,000.500", Formatters.formatAmountWithPrecision(125000.5, "Rs.", "INTL", decimalPlaces = 3))
         assertEquals("-Rs. 12,345.675", Formatters.formatAmountWithPrecision(-12345.675, "Rs.", "INTL", decimalPlaces = 3))

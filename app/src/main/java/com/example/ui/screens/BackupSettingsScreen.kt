@@ -293,7 +293,7 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                 Text("Number Format", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SkeuoChip("Pakistani (1,25,000)", settings.numberFormat == "PK", { vm.setNumberFormat("PK") })
+                    SkeuoChip("Pakistani (125,000)", settings.numberFormat == "PK", { vm.setNumberFormat("PK") })
                     SkeuoChip("Intl (125,000)", settings.numberFormat == "INTL", { vm.setNumberFormat("INTL") })
                 }
                 Spacer(modifier = Modifier.height(12.dp))

@@ -378,12 +378,15 @@ private fun MainAppScaffold(
         val catMap = categories.associateBy { it.id }
         TransactionDetailDialog(
             tx = tx,
-            accountName = accMap[tx.accountId]?.name ?: "Account",
-            toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+            accountName = accMap[tx.accountId]?.let { com.example.ui.screens.accountDisplayName(it) } ?: "Account",
+            toAccountName = tx.toAccountId?.let { accMap[it]?.let { a -> com.example.ui.screens.accountDisplayName(a) } },
             categoryName = tx.categoryId?.let { catMap[it]?.name } ?: "Uncategorized",
             currencySymbol = settings.currencySymbol,
             numberFormat = settings.numberFormat,
             dateFormat = settings.dateFormat,
+            account = accMap[tx.accountId],
+            toAccount = tx.toAccountId?.let { accMap[it] },
+            category = tx.categoryId?.let { catMap[it] },
             onDismiss = { detailTx = null },
             onEdit = {
                 editingTx = tx

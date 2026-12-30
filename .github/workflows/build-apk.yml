@@ -90,15 +90,92 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         shell: bash
         run: |
-          if [ -n "$GOOGLE_WEB_CLIENT_ID" ]; then
-            printf 'GOOGLE_WEB_CLIENT_ID=%s\n' "$GOOGLE_WEB_CLIENT_ID" > .env
-            echo "GOOGLE_WEB_CLIENT_ID loaded into .env from GitHub Secrets."
-          else
-            echo "::warning::GitHub Secret GOOGLE_WEB_CLIENT_ID is not set. Build will fall back to .env.example placeholder and Google Sign-In will show 'Setup Needed'."
-          fi
+          python3 - <<'PY'
+          import os, sys
+
+          raw = os.environ.get("GOOGLE_WEB_CLIENT_ID", "")
+          clean = raw.strip().strip('"').strip("'").strip()
+          gh_env = os.environ["GITHUB_ENV"]
+          suffix = ".apps.googleusercontent.com"
+
+          if not clean:
+              with open(gh_env, "a", encoding="utf-8") as f:
+                  f.write("HAS_GOOGLE_CLIENT_ID=false\n")
+              print("::warning::GitHub Repository Secret GOOGLE_WEB_CLIENT_ID is empty or missing. Add it under Settings -> Secrets and variables -> Actions -> Secrets -> Repository secrets. Build will fall back to placeholder MY_GOOGLE_WEB_CLIENT_ID.")
+              sys.exit(0)
+
+          if clean.upper() == "MY_GOOGLE_WEB_CLIENT_ID" or clean.upper().startswith("YOUR_"):
+              print(f"::error::GitHub Secret GOOGLE_WEB_CLIENT_ID is still a placeholder (length={len(clean)}). Paste your real OAuth 2.0 Web Client ID.")
+              sys.exit(1)
+
+          if not clean.lower().endswith(suffix) or len(clean) <= len(suffix):
+              print(f"::error::GitHub Secret GOOGLE_WEB_CLIENT_ID does not end with {suffix} (length={len(clean)}). Verify you copied the OAuth 2.0 Web Client ID without extra text.")
+              sys.exit(1)
+
+          with open(".env", "w", encoding="utf-8") as f:
+              f.write(f"GOOGLE_WEB_CLIENT_ID={clean}\n")
+
+          with open(gh_env, "a", encoding="utf-8") as f:
+              f.write("HAS_GOOGLE_CLIENT_ID=true\n")
+
+          print(f"GOOGLE_WEB_CLIENT_ID written to .env from GitHub Secrets (length={len(clean)}, format=OK).")
+          PY
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          rm -rf app/build/generated/source/buildConfig/debug
+          ./gradlew :app:generateDebugBuildConfig --no-build-cache --no-daemon --stacktrace
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify GOOGLE_WEB_CLIENT_ID in BuildConfig and APK
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, sys, zipfile
+
+          has_secret = os.environ.get("HAS_GOOGLE_CLIENT_ID", "false") == "true"
+          bc_path = "app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java"
+          if not os.path.exists(bc_path):
+              print("::error::BuildConfig.java was not generated.")
+              sys.exit(1)
+
+          txt = open(bc_path, "r", encoding="utf-8", errors="ignore").read()
+          m = re.search(r'GOOGLE_WEB_CLIENT_ID\s*=\s*"([^"]*)"', txt)
+          if not m:
+              print("::error::GOOGLE_WEB_CLIENT_ID field missing in BuildConfig.java.")
+              sys.exit(1)
+
+          val = m.group(1).strip()
+          suffix = ".apps.googleusercontent.com"
+          is_placeholder = val.upper() == "MY_GOOGLE_WEB_CLIENT_ID" or val.upper().startswith("YOUR_")
+          is_valid = bool(val) and not is_placeholder and val.lower().endswith(suffix) and len(val) > len(suffix)
+
+          if not has_secret:
+              print(f"::warning::APK verification: placeholder/unconfigured GOOGLE_WEB_CLIENT_ID baked in (length={len(val)}, is_placeholder={is_placeholder}).")
+              sys.exit(0)
+
+          if not is_valid:
+              print(f"::error::APK verification FAILED: BuildConfig.java does not contain the configured Web Client ID (length={len(val)}, is_placeholder={is_placeholder}).")
+              sys.exit(1)
+
+          apks = glob.glob("app/build/outputs/apk/debug/*.apk")
+          if not apks:
+              print("::error::No debug APK found to verify.")
+              sys.exit(1)
+
+          needle = val.encode("utf-8")
+          found_in = []
+          with zipfile.ZipFile(apks[0], "r") as z:
+              for name in z.namelist():
+                  if name.endswith(".dex") and needle in z.read(name):
+                      found_in.append(name)
+
+          if not found_in:
+              print(f"::error::APK verification FAILED: configured Web Client ID (length={len(val)}) not found inside {os.path.basename(apks[0])} DEX files.")
+              sys.exit(1)
+
+          print(f"APK verification PASS: GOOGLE_WEB_CLIENT_ID baked into BuildConfig.java and DEX ({', '.join(found_in)}, length={len(val)}).")
+          PY
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

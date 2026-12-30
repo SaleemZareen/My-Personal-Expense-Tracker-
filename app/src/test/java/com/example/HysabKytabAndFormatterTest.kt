@@ -11,9 +11,10 @@ import org.junit.Test
 class HysabKytabAndFormatterTest {
 
     @Test
-    fun pakistaniNumberFormattingUsesLakhsAndCroresGrouping() {
-        assertEquals("Rs. 1,25,000", Formatters.formatAmount(125000.0, "Rs.", "PK", showDecimals = false))
-        assertEquals("Rs. 12,50,000.50", Formatters.formatAmount(1250000.5, "Rs.", "PK", showDecimals = true))
+    fun pakistaniNumberFormattingUsesThreeDigitGrouping() {
+        assertEquals("Rs. 125,000", Formatters.formatAmount(125000.0, "Rs.", "PK", showDecimals = false))
+        assertEquals("Rs. 516,949", Formatters.formatAmount(516949.0, "Rs.", "PK", showDecimals = false))
+        assertEquals("Rs. 1,250,000.50", Formatters.formatAmount(1250000.5, "Rs.", "PK", showDecimals = true))
         assertEquals("-Rs. 45,000", Formatters.formatAmount(-45000.0, "Rs.", "PK", showDecimals = false))
         assertEquals("Rs. 125,000", Formatters.formatAmount(125000.0, "Rs.", "INTL", showDecimals = false))
     }

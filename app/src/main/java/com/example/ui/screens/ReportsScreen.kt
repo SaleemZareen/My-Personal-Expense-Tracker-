@@ -346,11 +346,16 @@ fun ReportsScreen(
                 }
                 items(filteredRows.take(30), key = { it.id }) { tx ->
                     TransactionRowCard(
-                        tx,
-                        accMap[tx.accountId]?.name ?: "Account",
-                        tx.toAccountId?.let { accMap[it]?.name },
-                        tx.categoryId?.let { catMap[it] },
-                        sym, fmt, settings.dateFormat, hide,
+                        tx = tx,
+                        accountName = accMap[tx.accountId]?.let { accountDisplayName(it) } ?: "Account",
+                        toAccountName = tx.toAccountId?.let { accMap[it]?.let { a -> accountDisplayName(a) } },
+                        category = tx.categoryId?.let { catMap[it] },
+                        currencySymbol = sym,
+                        numberFormat = fmt,
+                        dateFormat = settings.dateFormat,
+                        hideBalances = hide,
+                        account = accMap[tx.accountId],
+                        toAccount = tx.toAccountId?.let { accMap[it] },
                         onClick = {}
                     )
                 }
@@ -599,11 +604,16 @@ fun ReportsScreen(
                 } else {
                     items(periodTxs, key = { it.id }) { tx ->
                         TransactionRowCard(
-                            tx,
-                            accMap[tx.accountId]?.name ?: "Account",
-                            tx.toAccountId?.let { accMap[it]?.name },
-                            tx.categoryId?.let { catMap[it] },
-                            sym, fmt, settings.dateFormat, hide,
+                            tx = tx,
+                            accountName = accMap[tx.accountId]?.let { accountDisplayName(it) } ?: "Account",
+                            toAccountName = tx.toAccountId?.let { accMap[it]?.let { a -> accountDisplayName(a) } },
+                            category = tx.categoryId?.let { catMap[it] },
+                            currencySymbol = sym,
+                            numberFormat = fmt,
+                            dateFormat = settings.dateFormat,
+                            hideBalances = hide,
+                            account = accMap[tx.accountId],
+                            toAccount = tx.toAccountId?.let { accMap[it] },
                             onClick = {}
                         )
                     }

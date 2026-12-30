@@ -508,10 +508,10 @@ class FinanceAuditTest {
     fun pkrGroupingAndStrictDateParsing() {
         assertEquals("Rs. 1,500", Formatters.formatAmount(1_500.0, "Rs.", "PK"))
         assertEquals("Rs. 25,000", Formatters.formatAmount(25_000.0, "Rs.", "PK"))
-        assertEquals("Rs. 1,25,000", Formatters.formatAmount(125_000.0, "Rs.", "PK"))
-        assertEquals("Rs. 12,50,000", Formatters.formatAmount(1_250_000.0, "Rs.", "PK"))
-        assertEquals("Rs. 1,25,00,000", Formatters.formatAmount(12_500_000.0, "Rs.", "PK"))
-        assertEquals("-Rs. 1,25,000", Formatters.formatAmount(-125_000.0, "Rs.", "PK"))
+        assertEquals("Rs. 125,000", Formatters.formatAmount(125_000.0, "Rs.", "PK"))
+        assertEquals("Rs. 1,250,000", Formatters.formatAmount(1_250_000.0, "Rs.", "PK"))
+        assertEquals("Rs. 12,500,000", Formatters.formatAmount(12_500_000.0, "Rs.", "PK"))
+        assertEquals("-Rs. 125,000", Formatters.formatAmount(-125_000.0, "Rs.", "PK"))
         assertEquals("Rs. 101", Formatters.formatAmount(100.999, "Rs.", "PK"))
         assertEquals("Rs. 12,500,000", Formatters.formatAmount(12_500_000.0, "Rs.", "INTL"))
 

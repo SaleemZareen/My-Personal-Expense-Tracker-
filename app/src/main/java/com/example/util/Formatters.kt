@@ -78,40 +78,17 @@ object Formatters {
         }
         val roundedScaled = round(absVal * factor)
         val effectivePlaces = if (places > 0 && stripZeroDecimals && (roundedScaled % factor) == 0.0) 0 else places
-        val formattedNumber = if (numberFormat == "PK") {
-            formatSouthAsian(absVal, effectivePlaces)
-        } else {
-            val pattern = if (effectivePlaces > 0) "#,##0." + "0".repeat(effectivePlaces) else "#,##0"
-            DecimalFormat(pattern, DecimalFormatSymbols(Locale.US)).format(absVal)
+        val pattern = if (effectivePlaces > 0) "#,##0." + "0".repeat(effectivePlaces) else "#,##0"
+        val decimalFormat = DecimalFormat(pattern, DecimalFormatSymbols(Locale.US)).apply {
+            roundingMode = java.math.RoundingMode.HALF_UP
         }
+        val formattedNumber = decimalFormat.format(absVal)
         val sign = when {
             isNegative -> "-"
             includeSign && absVal > 0.0001 -> "+"
             else -> ""
         }
         return "$sign$symbol $formattedNumber"
-    }
-
-    private fun formatSouthAsian(value: Double, decimalPlaces: Int): String {
-        val places = decimalPlaces.coerceIn(0, 3)
-        val rounded = String.format(Locale.US, "%.${places}f", value)
-        val parts = rounded.split(".")
-        val intPart = parts[0]
-        val fracPart = if (parts.size > 1 && places > 0) ".${parts[1]}" else ""
-
-        if (intPart.length <= 3) return intPart + fracPart
-        val lastThree = intPart.takeLast(3)
-        val remaining = intPart.dropLast(3)
-        val grouped = buildString {
-            for (i in remaining.indices) {
-                append(remaining[i])
-                val posFromRight = remaining.length - 1 - i
-                if (posFromRight > 0 && posFromRight % 2 == 0) {
-                    append(',')
-                }
-            }
-        }
-        return "$grouped,$lastThree$fracPart"
     }
 
     fun formatCompactAmount(value: Double, symbol: String = "Rs."): String {

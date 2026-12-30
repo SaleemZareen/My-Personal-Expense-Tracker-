@@ -13,7 +13,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -516,14 +520,16 @@ fun TransactionsScreen(
                     val isSelected = selectedIds.contains(tx.id)
                     TransactionRowCard(
                         tx = tx,
-                        accountName = accMap[tx.accountId]?.name ?: "Account",
-                        toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+                        accountName = accMap[tx.accountId]?.let { accountDisplayName(it) } ?: "Account",
+                        toAccountName = tx.toAccountId?.let { accMap[it]?.let { a -> accountDisplayName(a) } },
                         category = tx.categoryId?.let { catMap[it] },
                         currencySymbol = settings.currencySymbol,
                         numberFormat = settings.numberFormat,
                         dateFormat = settings.dateFormat,
                         hideBalances = settings.hideBalances,
                         selected = isSelected,
+                        account = accMap[tx.accountId],
+                        toAccount = tx.toAccountId?.let { accMap[it] },
                         onClick = {
                             if (bulkMode) {
                                 if (isSelected) selectedIds.remove(tx.id) else selectedIds.add(tx.id)
@@ -570,6 +576,9 @@ fun TransactionDetailDialog(
     currencySymbol: String,
     numberFormat: String,
     dateFormat: String,
+    account: AccountEntity? = null,
+    toAccount: AccountEntity? = null,
+    category: CategoryEntity? = null,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -625,8 +634,32 @@ fun TransactionDetailDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DetailRow("Description", tx.description.ifBlank { "—" })
                 DetailRow("Date", "${Formatters.formatDate(tx.dateMillis, dateFormat)} ${tx.timeText}".trim())
-                DetailRow("Account", if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) "$accountName → $toAccountName" else accountName)
-                if (tx.type != TransactionType.TRANSFER) DetailRow("Category", categoryName)
+                val accountValue = buildAnnotatedString {
+                    if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) {
+                        val (fromColor, toColor) = LedgerTextColors.transferAccountColors(
+                            fromAccount = account,
+                            fromName = accountName,
+                            toAccount = toAccount,
+                            toName = toAccountName
+                        )
+                        withStyle(SpanStyle(color = fromColor, fontWeight = FontWeight.Bold)) { append(accountName) }
+                        withStyle(SpanStyle(color = InkMuted)) { append(" → ") }
+                        withStyle(SpanStyle(color = toColor, fontWeight = FontWeight.Bold)) { append(toAccountName) }
+                    } else {
+                        val accColor = LedgerTextColors.accountColor(account, accountName)
+                        withStyle(SpanStyle(color = accColor, fontWeight = FontWeight.Bold)) { append(accountName) }
+                    }
+                }
+                DetailRowStyled("Account", accountValue)
+                if (tx.type != TransactionType.TRANSFER) {
+                    val catColor = LedgerTextColors.categoryColor(category, InkPrimary)
+                    DetailRowStyled(
+                        "Category",
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = catColor, fontWeight = FontWeight.Bold)) { append(categoryName) }
+                        }
+                    )
+                }
                 if (tx.subcategoryName.isNotBlank()) DetailRow("Subcategory", tx.subcategoryName)
                 if (tx.tags.isNotBlank()) DetailRow("Tags", tx.tags)
                 if (tx.event.isNotBlank()) DetailRow("Event", tx.event)
@@ -676,5 +709,14 @@ private fun DetailRow(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = InkMuted)
         Spacer(modifier = Modifier.width(12.dp))
         Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = InkPrimary)
+    }
+}
+
+@Composable
+private fun DetailRowStyled(label: String, value: AnnotatedString) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }

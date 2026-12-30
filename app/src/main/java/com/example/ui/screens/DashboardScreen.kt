@@ -22,9 +22,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -350,9 +354,9 @@ fun DashboardScreen(
                                             Text(tileName, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                if (hide) "••••" else Formatters.formatCompactAmount(acc.currentBalance, sym),
+                                                if (hide) "••••" else Formatters.formatAmount(acc.currentBalance, sym, fmt, showDecimals = false),
                                                 fontFamily = NumericFontFamily,
-                                                fontSize = 11.sp,
+                                                fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (acc.currentBalance >= 0) GlassPurpleCore else ExpenseRed,
                                                 maxLines = 1,
@@ -714,13 +718,15 @@ fun DashboardScreen(
                             }
                             CompactOrbTransactionRow(
                                 tx = tx,
-                                accountName = accMap[tx.accountId]?.name ?: "Account",
-                                toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+                                accountName = accMap[tx.accountId]?.let { accountDisplayName(it) } ?: "Account",
+                                toAccountName = tx.toAccountId?.let { accMap[it]?.let { a -> accountDisplayName(a) } },
                                 category = tx.categoryId?.let { catMap[it] },
                                 currencySymbol = sym,
                                 numberFormat = fmt,
                                 dateFormat = settings.dateFormat,
                                 hideBalances = hide,
+                                account = accMap[tx.accountId],
+                                toAccount = tx.toAccountId?.let { accMap[it] },
                                 onClick = { onOpenTransactionDetail(tx) }
                             )
                         }
@@ -975,6 +981,8 @@ private fun CompactOrbTransactionRow(
     numberFormat: String,
     dateFormat: String,
     hideBalances: Boolean,
+    account: AccountEntity? = null,
+    toAccount: AccountEntity? = null,
     onClick: () -> Unit
 ) {
     val (light, core, deep, amountColor, prefix, icon) = orbStyleForTransaction(tx, category)
@@ -996,20 +1004,45 @@ private fun CompactOrbTransactionRow(
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
+            val titleColor = if (tx.type == TransactionType.TRANSFER) {
+                InkPrimary
+            } else {
+                category?.let { LedgerTextColors.categoryColor(it, InkPrimary) } ?: InkPrimary
+            }
             Text(
                 text = if (tx.type == TransactionType.TRANSFER) "Transfer" else category?.name ?: TransactionType.label(tx.type),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = InkPrimary),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = titleColor),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val routeLabel = if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) {
-                "$accountName > $toAccountName"
-            } else {
-                "$accountName • ${Formatters.formatDate(tx.dateMillis, dateFormat)}"
+            val routeLabel: AnnotatedString = buildAnnotatedString {
+                if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) {
+                    val (fromColor, toColor) = LedgerTextColors.transferAccountColors(
+                        fromAccount = account,
+                        fromName = accountName,
+                        toAccount = toAccount,
+                        toName = toAccountName
+                    )
+                    withStyle(SpanStyle(color = fromColor, fontWeight = FontWeight.SemiBold)) {
+                        append(accountName)
+                    }
+                    withStyle(SpanStyle(color = InkMuted)) { append(" → ") }
+                    withStyle(SpanStyle(color = toColor, fontWeight = FontWeight.SemiBold)) {
+                        append(toAccountName)
+                    }
+                } else {
+                    val accColor = LedgerTextColors.accountColor(account, accountName)
+                    withStyle(SpanStyle(color = accColor, fontWeight = FontWeight.SemiBold)) {
+                        append(accountName)
+                    }
+                    withStyle(SpanStyle(color = InkMuted)) {
+                        append(" • ${Formatters.formatDate(tx.dateMillis, dateFormat)}")
+                    }
+                }
             }
             Text(
                 text = routeLabel,
-                style = MaterialTheme.typography.bodySmall.copy(color = InkMuted),
+                style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1106,6 +1139,8 @@ fun TransactionRowCard(
     dateFormat: String,
     hideBalances: Boolean,
     selected: Boolean = false,
+    account: AccountEntity? = null,
+    toAccount: AccountEntity? = null,
     onClick: () -> Unit
 ) {
     val style = orbStyleForTransaction(tx, category)
@@ -1139,17 +1174,45 @@ fun TransactionRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val subtitle = buildString {
-                    append(Formatters.formatDate(tx.dateMillis, dateFormat))
-                    append(" • ")
+                val subtitle = buildAnnotatedString {
+                    withStyle(SpanStyle(color = InkMuted)) {
+                        append(Formatters.formatDate(tx.dateMillis, dateFormat))
+                        append(" • ")
+                    }
                     if (tx.type == TransactionType.TRANSFER && !toAccountName.isNullOrBlank()) {
-                        append("$accountName → $toAccountName")
+                        val (fromColor, toColor) = LedgerTextColors.transferAccountColors(
+                            fromAccount = account,
+                            fromName = accountName,
+                            toAccount = toAccount,
+                            toName = toAccountName
+                        )
+                        withStyle(SpanStyle(color = fromColor, fontWeight = FontWeight.SemiBold)) {
+                            append(accountName)
+                        }
+                        withStyle(SpanStyle(color = InkMuted)) {
+                            append(" → ")
+                        }
+                        withStyle(SpanStyle(color = toColor, fontWeight = FontWeight.SemiBold)) {
+                            append(toAccountName)
+                        }
                     } else {
-                        append(category?.name ?: TransactionType.label(tx.type))
-                        append(" ($accountName)")
+                        val catColor = LedgerTextColors.categoryColor(category, InkSecondary)
+                        val accColor = LedgerTextColors.accountColor(account, accountName)
+                        withStyle(SpanStyle(color = catColor, fontWeight = FontWeight.SemiBold)) {
+                            append(category?.name ?: TransactionType.label(tx.type))
+                        }
+                        withStyle(SpanStyle(color = InkMuted)) {
+                            append(" (")
+                        }
+                        withStyle(SpanStyle(color = accColor, fontWeight = FontWeight.SemiBold)) {
+                            append(accountName)
+                        }
+                        withStyle(SpanStyle(color = InkMuted)) {
+                            append(")")
+                        }
                     }
                 }
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (tx.tags.isNotBlank() || tx.isDemoData) {
                     Spacer(modifier = Modifier.height(3.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

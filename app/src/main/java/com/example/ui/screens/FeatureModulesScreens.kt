@@ -739,13 +739,15 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
                     linked.forEach { tx ->
                         TransactionRowCard(
                             tx = tx,
-                            accountName = accMap[tx.accountId]?.name ?: "Account",
-                            toAccountName = tx.toAccountId?.let { accMap[it]?.name },
+                            accountName = accMap[tx.accountId]?.let { accountDisplayName(it) } ?: "Account",
+                            toAccountName = tx.toAccountId?.let { accMap[it]?.let { a -> accountDisplayName(a) } },
                             category = tx.categoryId?.let { catMap[it] },
                             currencySymbol = settings.currencySymbol,
                             numberFormat = settings.numberFormat,
                             dateFormat = settings.dateFormat,
                             hideBalances = settings.hideBalances,
+                            account = accMap[tx.accountId],
+                            toAccount = tx.toAccountId?.let { accMap[it] },
                             onClick = {}
                         )
                     }
