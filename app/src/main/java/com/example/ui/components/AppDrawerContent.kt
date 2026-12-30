@@ -375,11 +375,14 @@ fun AppDrawerContent(
                 if (activeIndex >= 0) {
                     Canvas(modifier = Modifier.fillMaxWidth().height(totalH)) {
                         val activeY = animatedIndex * stepPx + stepPx / 2f
+                        // Compact organic water puddle over the active icon (10dp pad + 18dp half of 36dp orb)
+                        // instead of stretching into a long 5:1 oval across the full text row
+                        val iconCenterX = 28.dp.toPx()
                         drawClearWaterLensOverlay(
                             anchorCenters = emptyList(),
-                            activeCenter = Offset(size.width / 2f, activeY),
-                            lensRadiusX = size.width * 0.49f,
-                            lensRadiusY = (stepPx * 0.44f).coerceAtMost(23.dp.toPx()),
+                            activeCenter = Offset(iconCenterX, activeY),
+                            lensRadiusX = 25.dp.toPx(),
+                            lensRadiusY = (stepPx * 0.44f).coerceAtMost(22.dp.toPx()),
                             magneticReach = 0f,
                             stretchRatio = stretchRatio,
                             verticalAxis = true
@@ -574,8 +577,8 @@ fun PinnedSideNavBar(
                         drawClearWaterLensOverlay(
                             anchorCenters = emptyList(),
                             activeCenter = Offset(size.width / 2f, activeY),
-                            lensRadiusX = (size.width * 0.45f).coerceAtMost(21.dp.toPx()),
-                            lensRadiusY = (stepPx * 0.45f).coerceAtMost(21.dp.toPx()),
+                            lensRadiusX = (size.width * 0.44f).coerceAtMost(21.dp.toPx()),
+                            lensRadiusY = (stepPx * 0.42f).coerceAtMost(20.dp.toPx()),
                             magneticReach = 0f,
                             stretchRatio = stretchRatio,
                             verticalAxis = true

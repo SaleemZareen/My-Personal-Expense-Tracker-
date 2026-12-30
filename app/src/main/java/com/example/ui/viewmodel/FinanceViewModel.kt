@@ -205,6 +205,10 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val _quickAddIsAtm = MutableStateFlow(false)
     val quickAddIsAtm: StateFlow<Boolean> = _quickAddIsAtm.asStateFlow()
 
+    // Direct full-screen account ledger / statement overlay (reachable from Dashboard & All Accounts)
+    private val _selectedAccountLedgerId = MutableStateFlow<Long?>(null)
+    val selectedAccountLedgerId: StateFlow<Long?> = _selectedAccountLedgerId.asStateFlow()
+
     // Google Drive Backup state (NO OAuth tokens held in StateFlow or stored in Room)
     private val driveCoordinator by lazy { DriveBackupCoordinator.forContext(getApplication(), db) }
     private val _driveBackups = MutableStateFlow<List<DriveBackupItem>>(emptyList())
@@ -450,6 +454,14 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun dismissQuickAdd() {
         _quickAddType.value = null
         _quickAddIsAtm.value = false
+    }
+
+    fun openAccountLedger(accountId: Long) {
+        _selectedAccountLedgerId.value = accountId
+    }
+
+    fun dismissAccountLedger() {
+        _selectedAccountLedgerId.value = null
     }
 
     fun selectMonth(year: Int, monthZeroBased: Int) {

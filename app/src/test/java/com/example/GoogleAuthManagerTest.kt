@@ -87,4 +87,28 @@ class GoogleAuthManagerTest {
         assertEquals(1, blankAccountReq.requestedScopes.size)
         assertEquals(GoogleAuthManager.DRIVE_FILE_SCOPE, blankAccountReq.requestedScopes.first().scopeUri)
     }
+
+    @Test
+    fun configurationStatusSummary_reportsExactCauseWithoutLeakingClientId() {
+        val originalProvider = GoogleAuthManager.clientIdProvider
+        try {
+            GoogleAuthManager.clientIdProvider = { "" }
+            assertTrue(GoogleAuthManager.configurationStatusSummary().contains("empty"))
+
+            GoogleAuthManager.clientIdProvider = { "MY_GOOGLE_WEB_CLIENT_ID" }
+            assertTrue(GoogleAuthManager.configurationStatusSummary().contains("Placeholder"))
+
+            GoogleAuthManager.clientIdProvider = { "invalid-id" }
+            assertTrue(GoogleAuthManager.configurationStatusSummary().contains("format"))
+
+            val fakeValid = "123456789012-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com"
+            GoogleAuthManager.clientIdProvider = { fakeValid }
+            val validSummary = GoogleAuthManager.configurationStatusSummary()
+            assertTrue(validSummary.contains("Valid format"))
+            assertFalse(validSummary.contains("123456789012"))
+            assertFalse(validSummary.contains("abcdefghijklmnopqrstuvwxyz"))
+        } finally {
+            GoogleAuthManager.clientIdProvider = originalProvider
+        }
+    }
 }

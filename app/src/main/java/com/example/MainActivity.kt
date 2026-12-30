@@ -99,6 +99,7 @@ private fun MainAppScaffold(
     val recurringRules by vm.recurringRules.collectAsStateWithLifecycle()
     val quickAddType by vm.quickAddType.collectAsStateWithLifecycle()
     val quickAddIsAtm by vm.quickAddIsAtm.collectAsStateWithLifecycle()
+    val selectedAccountLedgerId by vm.selectedAccountLedgerId.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -324,6 +325,16 @@ private fun MainAppScaffold(
         ) {
             vm.selectTab(MainTab.HOME)
         }
+    }
+
+    // Full-Screen Account Ledger / Statement (opened directly from Dashboard or All Accounts)
+    selectedAccountLedgerId?.let { accId ->
+        AccountStatementFullScreen(
+            accountId = accId,
+            vm = vm,
+            onDismiss = { vm.dismissAccountLedger() },
+            onOpenTransactionDetail = { detailTx = it }
+        )
     }
 
     // Add / Edit Transaction Modal

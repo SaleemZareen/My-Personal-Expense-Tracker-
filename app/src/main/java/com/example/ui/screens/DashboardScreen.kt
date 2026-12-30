@@ -229,15 +229,23 @@ fun DashboardScreen(
                         tx.toAccountId?.let { toId -> txCounts[toId] = (txCounts[toId] ?: 0) + 1 }
                     }
                     val pool = accounts.filter { !it.isArchived }
-                    val realTypes = pool
-                        .filter { !isGenericPlaceholderAccount(it, txCounts[it.id] ?: 0) }
-                        .map { it.type }
-                        .toSet()
-                    pool
-                        .filter { acc ->
-                            !(acc.type in realTypes && isGenericPlaceholderAccount(acc, txCounts[acc.id] ?: 0))
+                    val realAccounts = pool.filter { !isGenericPlaceholderAccount(it, txCounts[it.id] ?: 0) }
+                    val realTypes = realAccounts.map { it.type }.toSet()
+                    // Prefer real accounts (never let an untouched starter placeholder push out a real bank like ABL),
+                    // and hide generic starter placeholders of any type that already has a real account.
+                    val visible = if (realAccounts.isNotEmpty()) {
+                        realAccounts + pool.filter { acc ->
+                            acc.type !in realTypes && isGenericPlaceholderAccount(acc, txCounts[acc.id] ?: 0)
                         }
-                        .sortedByDescending { it.currentBalance }
+                    } else {
+                        pool
+                    }
+                    visible
+                        .sortedWith(
+                            compareBy<AccountEntity> { isGenericPlaceholderAccount(it, txCounts[it.id] ?: 0) }
+                                .thenByDescending { it.currentBalance }
+                                .thenBy { accountDisplayName(it).lowercase() }
+                        )
                         .take(6)
                 }
                 MilkyCard(
@@ -328,16 +336,18 @@ fun DashboardScreen(
                             tiles.forEach { rowItems ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     rowItems.forEach { acc ->
+                                        val tileName = accountDisplayName(acc)
                                         Column(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F8FC))))
                                                 .border(1.dp, Color(0xFFDDE3EF), RoundedCornerShape(14.dp))
-                                                .clickable { vm.selectTab(MainTab.ACCOUNTS) }
+                                                .clickable { vm.openAccountLedger(acc.id) }
                                                 .padding(horizontal = 9.dp, vertical = 8.dp)
+                                                .testTag("dashboard_account_tile_${acc.id}")
                                         ) {
-                                            Text(acc.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(tileName, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 if (hide) "••••" else Formatters.formatCompactAmount(acc.currentBalance, sym),

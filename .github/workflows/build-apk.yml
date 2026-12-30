@@ -85,6 +85,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Configure GOOGLE_WEB_CLIENT_ID for Secrets plugin
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        shell: bash
+        run: |
+          if [ -n "$GOOGLE_WEB_CLIENT_ID" ]; then
+            printf 'GOOGLE_WEB_CLIENT_ID=%s\n' "$GOOGLE_WEB_CLIENT_ID" > .env
+            echo "GOOGLE_WEB_CLIENT_ID loaded into .env from GitHub Secrets."
+          else
+            echo "::warning::GitHub Secret GOOGLE_WEB_CLIENT_ID is not set. Build will fall back to .env.example placeholder and Google Sign-In will show 'Setup Needed'."
+          fi
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 

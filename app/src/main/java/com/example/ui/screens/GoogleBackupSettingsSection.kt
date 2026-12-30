@@ -716,6 +716,13 @@ fun GoogleBackupSettingsSection(
             Text("2. Create an OAuth 2.0 Android client for package com.aistudio.myfinancemanager.qkvrxp with your SHA-1 & SHA-256 fingerprints.", style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
             Text("3. Create an OAuth 2.0 Web client ID and add GOOGLE_WEB_CLIENT_ID in AI Studio Secrets (or .env).", style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
             Text("4. Add scope .../auth/drive.file on the OAuth consent screen.", style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                GoogleAuthManager.configurationStatusSummary(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isConfigured) IncomeGreen else WarningAmber
+            )
         }
     }
 }

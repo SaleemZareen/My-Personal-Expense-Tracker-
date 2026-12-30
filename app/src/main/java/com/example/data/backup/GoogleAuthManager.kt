@@ -78,6 +78,25 @@ object GoogleAuthManager {
 
     fun isConfigured(): Boolean = isValidWebClientId(webClientId())
 
+    /**
+     * Non-secret diagnostic description explaining why Google Sign-In is or isn't configured.
+     * Never exposes the actual client ID value.
+     */
+    fun configurationStatusSummary(): String {
+        val id = webClientId()
+        val suffix = ".apps.googleusercontent.com"
+        return when {
+            id.isBlank() -> "Detected status: GOOGLE_WEB_CLIENT_ID is empty in this APK build."
+            id.equals("MY_GOOGLE_WEB_CLIENT_ID", ignoreCase = true) ->
+                "Detected status: Placeholder 'MY_GOOGLE_WEB_CLIENT_ID' is baked into this APK (it was built without AI Studio Secrets / .env injected)."
+            id.startsWith("YOUR_", ignoreCase = true) ->
+                "Detected status: Placeholder value starting with 'YOUR_' is baked into this APK."
+            !id.endsWith(suffix, ignoreCase = true) || id.length <= suffix.length ->
+                "Detected status: Value does not match Web Client ID format (*.apps.googleusercontent.com, length=${id.length})."
+            else -> "Detected status: Valid format present in this APK build (length=${id.length})."
+        }
+    }
+
     suspend fun signInWithGoogle(activity: Activity): GoogleSignInResult {
         if (!isConfigured()) {
             return GoogleSignInResult.NotConfigured(

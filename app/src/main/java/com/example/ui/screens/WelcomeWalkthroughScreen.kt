@@ -457,7 +457,13 @@ fun WelcomeWalkthroughScreen(
                 color = InkPrimary
             )
             Text(
-                "You can use My Finance Manager offline right away and sign in later from Settings > Backup.",
+                GoogleAuthManager.configurationStatusSummary(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = WarningAmber
+            )
+            Text(
+                "Note: If you already set GOOGLE_WEB_CLIENT_ID, rebuild/reinstall the APK from AI Studio Preview (or add GOOGLE_WEB_CLIENT_ID in GitHub Repository Secrets if building via GitHub Actions). You can continue offline anytime.",
                 style = MaterialTheme.typography.bodySmall,
                 color = InkSecondary
             )

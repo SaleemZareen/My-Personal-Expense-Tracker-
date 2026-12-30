@@ -1207,15 +1207,15 @@ fun SkeuoBottomBar(
                     }
                 }
 
-                // 3D liquid glass organic blob morphing across the active bottom tab (zero tracking marks!)
+                // Reference crystal-clear icy water puddle morphing cleanly over the active bottom tab
                 if (activeSlotIdx >= 0) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val activeX = animatedSlot * slotW + slotW / 2f
                         drawClearWaterLensOverlay(
                             anchorCenters = emptyList(),
                             activeCenter = Offset(activeX, centerY),
-                            lensRadiusX = (slotW * 0.46f).coerceAtMost(44.dp.toPx()),
-                            lensRadiusY = (trayH * 0.48f).coerceAtMost(30.dp.toPx()),
+                            lensRadiusX = (slotW * 0.43f).coerceAtMost(38.dp.toPx()),
+                            lensRadiusY = (trayH * 0.47f).coerceAtMost(31.dp.toPx()),
                             magneticReach = 0f,
                             stretchRatio = stretchRatio,
                             verticalAxis = false
@@ -1406,8 +1406,8 @@ fun SkeuoNavRail(
                     drawClearWaterLensOverlay(
                         anchorCenters = emptyList(),
                         activeCenter = Offset(centerX, activeY),
-                        lensRadiusX = (size.width * 0.46f).coerceAtMost(36.dp.toPx()),
-                        lensRadiusY = (stepPx * 0.44f).coerceAtMost(29.dp.toPx()),
+                        lensRadiusX = (size.width * 0.43f).coerceAtMost(33.dp.toPx()),
+                        lensRadiusY = (stepPx * 0.44f).coerceAtMost(28.dp.toPx()),
                         magneticReach = 0f,
                         stretchRatio = stretchRatio,
                         verticalAxis = true
