@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — My Finance Manager</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7fa;
+      --card: #ffffff;
+      --ink: #1e293b;
+      --muted: #64748b;
+      --accent: #5e569e;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 720px;
+      margin: 48px auto;
+      padding: 0 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 12px 32px rgba(30, 41, 59, 0.06);
+    }
+    h1 { margin: 0 0 6px; font-size: 26px; color: var(--accent); }
+    h2 { margin: 24px 0 8px; font-size: 18px; color: var(--ink); }
+    p, li { color: #334155; font-size: 15px; }
+    .meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <h1>Privacy Policy</h1>
+      <p class="meta">My Finance Manager • Last updated: December 31, 2026</p>
+
+      <p>My Finance Manager is a personal, offline-first finance tracking Android application. Your privacy is central to how the app is built.</p>
+
+      <h2>1. Local Data Storage</h2>
+      <p>All financial records—including accounts, transactions, categories, budgets, savings goals, debts, reminders, and settings—are stored locally on your device in a private SQLite database. The app does not include advertisements, tracking SDKs, or third-party analytics.</p>
+
+      <h2>2. Optional Google Sign-In &amp; Google Drive Backup</h2>
+      <p>Google Sign-In is completely optional. If you choose to sign in:</p>
+      <ul>
+        <li>The app reads your basic Google profile (name, email address, and profile photo) solely to display your signed-in account inside the app.</li>
+        <li>The app requests only the minimum <code>https://www.googleapis.com/auth/drive.file</code> scope, which allows access strictly to backup files created by My Finance Manager inside your own Google Drive folder (<code>"My Finance Manager"</code>).</li>
+        <li>Backups are encrypted on your device using your own recovery password (PBKDF2-HMAC-SHA256 + AES-256-GCM) before being uploaded. Your password is never transmitted to Google or any third party.</li>
+      </ul>
+
+      <h2>3. Data Sharing &amp; Deletion</h2>
+      <p>My Finance Manager does not sell, rent, or share your personal or financial data with any external servers or third parties. You can sign out of Google, delete backups from your Google Drive, or erase all local app data at any time from inside <strong>Settings</strong>.</p>
+
+      <h2>4. Contact</h2>
+      <p>If you have any questions about this Privacy Policy, please contact: <a href="mailto:msaleem.zareen@gmail.com">msaleem.zareen@gmail.com</a></p>
+
+      <p style="margin-top: 24px;"><a href="index.html">&larr; Back to Home</a></p>
+    </div>
+  </main>
+</body>
+</html>
