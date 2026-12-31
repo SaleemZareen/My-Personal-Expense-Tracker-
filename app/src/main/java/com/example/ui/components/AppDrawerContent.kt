@@ -193,12 +193,13 @@ fun AppDrawerContent(
         }
     }
 
+    val palette = LocalAppPalette.current
     ModalDrawerSheet(
         modifier = modifier
             .width(300.dp)
             .fillMaxHeight()
             .then(if (isClosed) Modifier.clearAndSetSemantics {} else Modifier),
-        drawerContainerColor = MilkyWhite,
+        drawerContainerColor = palette.canvasTop,
         drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     ) {
         if (!isClosed) {
@@ -207,7 +208,7 @@ fun AppDrawerContent(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.White, Color(0xFFFAFBFD), Color(0xFFF3F6FA))
+                        listOf(palette.canvasTop, palette.canvasBottom)
                     )
                 )
                 .statusBarsPadding()
@@ -221,9 +222,9 @@ fun AppDrawerContent(
             ) {
                 Text(
                     "Menu",
-                    style = MaterialTheme.typography.titleMedium.copy(shadow = raisedTextShadow(3.0f)),
+                    style = MaterialTheme.typography.titleMedium.copy(shadow = if (palette.isDark) null else raisedTextShadow(3.0f)),
                     fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     modifier = Modifier.padding(start = 6.dp)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -344,9 +345,9 @@ fun AppDrawerContent(
                             Text(
                                 item.label,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (active) GlassPurpleDeep else InkPrimary,
+                                    color = if (active) palette.accentDeep else palette.inkPrimary,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    shadow = raisedTextShadow(if (active) 3.1f else 2.1f)
+                                    shadow = if (palette.isDark) null else raisedTextShadow(if (active) 3.1f else 2.1f)
                                 ),
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
@@ -490,11 +491,12 @@ fun PinnedSideNavBar(
     val slotH = 48.dp
     val density = LocalDensity.current
 
+    val palette = LocalAppPalette.current
     Row(
         modifier = modifier
             .fillMaxHeight()
             .width(50.dp)
-            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F8FC))))
+            .background(Brush.verticalGradient(listOf(palette.canvasTop, palette.canvasBottom)))
     ) {
         Column(
             modifier = Modifier

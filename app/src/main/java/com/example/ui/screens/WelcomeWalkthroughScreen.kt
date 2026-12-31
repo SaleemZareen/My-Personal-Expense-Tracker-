@@ -160,7 +160,7 @@ fun WelcomeWalkthroughScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(MilkyWhite, CanvasPearlTop, CanvasPearlBottom)
+                    listOf(LocalAppPalette.current.canvasTop, LocalAppPalette.current.canvasBottom)
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -346,8 +346,6 @@ fun WelcomeWalkthroughScreen(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
-            // TODO(TEMP-AUTH-DEBUG): Remove once Google Sign-In is verified working.
-            com.example.ui.components.GoogleSignInDebugLogButton(modifier = Modifier.padding(bottom = 8.dp))
 
             // Bottom Actions: Next (Slides 1..4) OR Google Sign-In + Offline (Slide 5)
             if (!isLastPage) {

@@ -106,12 +106,13 @@ fun MilkyCanvasBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val palette = LocalAppPalette.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFFAFAFC), Color(0xFFF4F6FA))
+                    colors = listOf(palette.canvasTop, palette.canvasBottom)
                 )
             ),
         content = content
@@ -149,10 +150,13 @@ fun MilkyCard(
     )
     val view = LocalView.current
 
+    val palette = LocalAppPalette.current
+    val shadowAmbient = if (palette.isDark) Color(0xFF05080F) else ShadowAmbient
+    val shadowKey = if (palette.isDark) Color(0xFF020408) else ShadowKey
     val clickableModifier = if (onClick != null) {
         Modifier.clickable(
             interactionSource = interactionSource,
-            indication = ripple(color = GlassPurpleCore.copy(alpha = 0.16f)),
+            indication = ripple(color = palette.accent.copy(alpha = 0.16f)),
             role = Role.Button
         ) {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -167,23 +171,23 @@ fun MilkyCard(
             .shadow(
                 elevation = dynElevation,
                 shape = outerShape,
-                ambientColor = ShadowAmbient,
-                spotColor = ShadowKey
+                ambientColor = shadowAmbient,
+                spotColor = shadowKey
             )
             .clip(outerShape)
             .background(
                 Brush.verticalGradient(
                     colors = if (pressed && onClick != null) {
-                        listOf(Color(0xFFECEFF4), Color(0xFFFFFFFF))
+                        listOf(palette.cardBottom, palette.cardTop)
                     } else {
-                        listOf(Color(0xFFFFFFFF), Color(0xFFF8F9FC), Color(0xFFECEFF5))
+                        listOf(palette.cardTop, palette.cardMid, palette.cardBottom)
                     }
                 )
             )
             .border(
                 width = 1.5.dp,
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color.White, Color(0xFFD8DDE8))
+                    colors = listOf(palette.cardRimTop, palette.cardRimBottom)
                 ),
                 shape = outerShape
             )
@@ -197,14 +201,17 @@ fun MilkyCard(
                 .clip(innerShape)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFFCFDFF), Color(0xFFF4F6FA))
+                        colors = listOf(palette.cardTop, palette.cardMid, palette.cardBottom)
                     )
                 )
                 .drawBehind {
-                    // Molded top inner white highlight rim
+                    // Molded top inner highlight rim
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.96f), Color.Transparent),
+                            colors = listOf(
+                                if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.96f),
+                                Color.Transparent
+                            ),
                             startY = 0f,
                             endY = size.height * 0.35f
                         ),
@@ -227,7 +234,11 @@ fun MilkyCard(
                         drawPath(
                             path = swoosh,
                             brush = Brush.linearGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.85f), Color(0xFFECEFF5).copy(alpha = 0.42f)),
+                                colors = if (palette.isDark) {
+                                    listOf(Color.White.copy(alpha = 0.08f), palette.accent.copy(alpha = 0.08f))
+                                } else {
+                                    listOf(Color.White.copy(alpha = 0.85f), palette.cardBottom.copy(alpha = 0.42f))
+                                },
                                 start = Offset(0f, 0f),
                                 end = Offset(size.width, size.height * 0.55f)
                             )
@@ -236,7 +247,7 @@ fun MilkyCard(
                     // Bottom subtle concave shelf shadow inside the bezel
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0x14485266)),
+                            colors = listOf(Color.Transparent, if (palette.isDark) Color(0x38000000) else Color(0x14485266)),
                             startY = size.height * 0.82f,
                             endY = size.height
                         ),
@@ -246,7 +257,7 @@ fun MilkyCard(
                 .border(
                     width = 0.9.dp,
                     brush = Brush.verticalGradient(
-                        listOf(Color.White, Color(0xFFE0E4EE))
+                        listOf(palette.cardRimTop.copy(alpha = if (palette.isDark) 0.55f else 1f), palette.cardRimBottom)
                     ),
                     shape = innerShape
                 )
@@ -406,26 +417,28 @@ fun SkeuoButton(
         animationSpec = spring(stiffness = 620f, dampingRatio = 0.72f),
         label = "btnElev"
     )
+    val palette = LocalAppPalette.current
+    val resolvedTint = if (tint == InkPrimary) palette.inkPrimary else tint
     val view = LocalView.current
 
     Box(
         modifier = modifier
             .heightIn(min = height)
             .scale(scale)
-            .shadow(elev, shape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
+            .shadow(elev, shape, ambientColor = if (palette.isDark) Color(0xFF04070E) else ShadowAmbient, spotColor = if (palette.isDark) Color(0xFF020408) else ShadowKey)
             .clip(shape)
             .background(
                 if (pressed) {
-                    Brush.verticalGradient(listOf(Color(0xFFE9EDF4), Color(0xFFF9FAFC)))
+                    Brush.verticalGradient(listOf(palette.cardBottom, palette.cardMid))
                 } else {
-                    Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF7F8FC), Color(0xFFEAEFF6)))
+                    Brush.verticalGradient(listOf(palette.cardTop, palette.cardMid, palette.cardBottom))
                 }
             )
             .border(
                 width = 1.4.dp,
                 brush = Brush.verticalGradient(
-                    colors = if (pressed) listOf(Color(0xFFD2D8E4), Color.White)
-                    else listOf(Color.White, Color(0xFFD4DAE6))
+                    colors = if (pressed) listOf(palette.cardRimBottom, palette.cardRimTop)
+                    else listOf(palette.cardRimTop, palette.cardRimBottom)
                 ),
                 shape = shape
             )
@@ -434,7 +447,7 @@ fun SkeuoButton(
                     // Molded keycap top specular strip
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.92f), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.92f), Color.Transparent),
                             startY = 0f,
                             endY = size.height * 0.48f
                         ),
@@ -447,7 +460,7 @@ fun SkeuoButton(
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = ripple(color = GlassPurpleCore.copy(alpha = 0.16f)),
+                indication = ripple(color = palette.accent.copy(alpha = 0.16f)),
                 role = Role.Button
             ) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -464,7 +477,7 @@ fun SkeuoButton(
                 Raised3DIcon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) tint else InkMuted,
+                    tint = if (enabled) resolvedTint else palette.inkMuted,
                     size = 18.dp,
                     depth = 1.1.dp
                 )
@@ -473,9 +486,9 @@ fun SkeuoButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    color = if (enabled) tint else InkMuted,
+                    color = if (enabled) resolvedTint else palette.inkMuted,
                     fontWeight = FontWeight.SemiBold,
-                    shadow = raisedTextShadow(2.8f)
+                    shadow = if (palette.isDark) null else raisedTextShadow(2.8f)
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -512,22 +525,24 @@ fun LiquidGlassButton(
         targetValue = if (pressed || !enabled) 2.dp else 10.dp,
         label = "glassElev"
     )
+    val palette = LocalAppPalette.current
+    val resolvedAccent = if (accentEnd == GlassPurpleDeep) palette.accentDeep else accentEnd
     val view = LocalView.current
-    val contentTint = if (enabled) accentEnd else InkMuted
+    val contentTint = if (enabled) resolvedAccent else palette.inkMuted
 
     Box(
         modifier = modifier
             .heightIn(min = height)
             .scale(scale)
-            .shadow(elev, shape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
+            .shadow(elev, shape, ambientColor = if (palette.isDark) Color(0xFF04070E) else ShadowAmbient, spotColor = if (palette.isDark) Color(0xFF020408) else ShadowKey)
             .clip(shape)
             .background(
                 if (!enabled) {
-                    Brush.verticalGradient(listOf(Color(0xFFF6F7FA), Color(0xFFECEFF5)))
+                    Brush.verticalGradient(listOf(palette.cardMid, palette.cardBottom))
                 } else if (pressed) {
-                    Brush.verticalGradient(listOf(Color(0xFFECEFF5), Color(0xFFFFFFFF)))
+                    Brush.verticalGradient(listOf(palette.cardBottom, palette.cardTop))
                 } else {
-                    Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF8F9FC), Color(0xFFEDF0F6)))
+                    Brush.verticalGradient(listOf(palette.cardTop, palette.cardMid, palette.cardBottom))
                 }
             )
             .drawBehind {
@@ -535,8 +550,8 @@ fun LiquidGlassButton(
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (pressed) 0.45f else 0.94f),
-                            Color.White.copy(alpha = 0.08f)
+                            Color.White.copy(alpha = if (palette.isDark) 0.14f else if (pressed) 0.45f else 0.94f),
+                            Color.White.copy(alpha = if (palette.isDark) 0.02f else 0.08f)
                         ),
                         startY = 0f,
                         endY = size.height * 0.5f
@@ -548,7 +563,7 @@ fun LiquidGlassButton(
                 // Soft inner lower sheen rim
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, accentEnd.copy(alpha = if (enabled) 0.06f else 0.02f)),
+                        colors = listOf(Color.Transparent, resolvedAccent.copy(alpha = if (enabled) 0.10f else 0.02f)),
                         startY = size.height * 0.72f,
                         endY = size.height
                     ),
@@ -558,15 +573,15 @@ fun LiquidGlassButton(
             .border(
                 width = 1.35.dp,
                 brush = Brush.verticalGradient(
-                    if (enabled) listOf(Color.White, accentEnd.copy(alpha = 0.30f))
-                    else listOf(Color.White, PearlRim)
+                    if (enabled) listOf(palette.cardRimTop, resolvedAccent.copy(alpha = 0.42f))
+                    else listOf(palette.cardRimTop, palette.cardRimBottom)
                 ),
                 shape = shape
             )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = ripple(color = accentEnd.copy(alpha = 0.14f)),
+                indication = ripple(color = resolvedAccent.copy(alpha = 0.16f)),
                 role = Role.Button
             ) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -594,7 +609,7 @@ fun LiquidGlassButton(
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = contentTint,
                     fontWeight = FontWeight.Bold,
-                    shadow = raisedTextShadow(3.1f)
+                    shadow = if (palette.isDark) null else raisedTextShadow(3.1f)
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -620,6 +635,8 @@ fun SkeuoIconButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.91f else 1f, label = "iconScale")
+    val palette = LocalAppPalette.current
+    val resolvedTint = if (tint == InkPrimary) palette.inkPrimary else tint
     val view = LocalView.current
 
     Box(
@@ -628,7 +645,7 @@ fun SkeuoIconButton(
             .size(48.dp)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = false, radius = 24.dp, color = GlassPurpleCore.copy(alpha = 0.16f)),
+                indication = ripple(bounded = false, radius = 24.dp, color = palette.accent.copy(alpha = 0.18f)),
                 role = Role.Button
             ) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -643,21 +660,17 @@ fun SkeuoIconButton(
                 .shadow(
                     elevation = if (pressed) 2.dp else if (selected) 10.dp else 7.dp,
                     shape = CircleShape,
-                    ambientColor = ShadowAmbient,
-                    spotColor = ShadowKey
+                    ambientColor = if (palette.isDark) Color(0xFF04070E) else ShadowAmbient,
+                    spotColor = if (palette.isDark) Color(0xFF020408) else ShadowKey
                 )
                 .clip(CircleShape)
                 .background(
-                    if (selected) {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F7FB), Color(0xFFE9ECF4)))
-                    } else {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F8FB), Color(0xFFECEFF5)))
-                    }
+                    Brush.verticalGradient(listOf(palette.cardTop, palette.cardMid, palette.cardBottom))
                 )
                 .drawBehind {
                     drawCircle(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.94f), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.94f), Color.Transparent),
                             startY = 0f,
                             endY = size.height * 0.5f
                         ),
@@ -668,8 +681,8 @@ fun SkeuoIconButton(
                 .border(
                     width = if (selected) 1.5.dp else 1.25.dp,
                     brush = Brush.verticalGradient(
-                        if (selected) listOf(Color.White, GlassPurpleCore.copy(alpha = 0.38f))
-                        else listOf(Color.White, Color(0xFFD5DAE6))
+                        if (selected) listOf(palette.cardRimTop, palette.accent.copy(alpha = 0.52f))
+                        else listOf(palette.cardRimTop, palette.cardRimBottom)
                     ),
                     shape = CircleShape
                 ),
@@ -678,7 +691,7 @@ fun SkeuoIconButton(
             Raised3DIcon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (selected) GlassPurpleDeep else tint,
+                tint = if (selected) palette.accentDeep else resolvedTint,
                 size = 20.dp,
                 depth = 1.2.dp
             )
@@ -703,7 +716,8 @@ fun SkeuoChip(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "chipScale")
-    val textColor by animateColorAsState(if (selected) GlassPurpleDeep else InkSecondary, label = "chipInk")
+    val palette = LocalAppPalette.current
+    val textColor by animateColorAsState(if (selected) palette.accentDeep else palette.inkSecondary, label = "chipInk")
     val view = LocalView.current
 
     Box(
@@ -712,7 +726,7 @@ fun SkeuoChip(
             .heightIn(min = 48.dp)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = false, color = GlassPurpleCore.copy(alpha = 0.14f)),
+                indication = ripple(bounded = false, color = palette.accent.copy(alpha = 0.16f)),
                 role = Role.Tab
             ) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -726,21 +740,21 @@ fun SkeuoChip(
                 .shadow(
                     elevation = if (pressed) 2.dp else if (selected) 9.dp else 5.dp,
                     shape = shape,
-                    ambientColor = ShadowAmbient,
-                    spotColor = ShadowKey
+                    ambientColor = if (palette.isDark) Color(0xFF04070E) else ShadowAmbient,
+                    spotColor = if (palette.isDark) Color(0xFF020408) else ShadowKey
                 )
                 .clip(shape)
                 .background(
                     if (selected) {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F7FB), Color(0xFFECEFF6)))
+                        Brush.verticalGradient(listOf(palette.accentSoft, palette.cardMid))
                     } else {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF8F9FC), Color(0xFFF0F2F7)))
+                        Brush.verticalGradient(listOf(palette.cardTop, palette.cardBottom))
                     }
                 )
                 .drawBehind {
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.94f), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.94f), Color.Transparent),
                             startY = 0f,
                             endY = size.height * 0.52f
                         ),
@@ -752,8 +766,8 @@ fun SkeuoChip(
                 .border(
                     width = if (selected) 1.35.dp else 1.1.dp,
                     brush = Brush.verticalGradient(
-                        if (selected) listOf(Color.White, GlassPurpleCore.copy(alpha = 0.36f))
-                        else listOf(Color.White, Color(0xFFD8DDE8))
+                        if (selected) listOf(palette.accent.copy(alpha = 0.55f), palette.accentDeep.copy(alpha = 0.45f))
+                        else listOf(palette.cardRimTop, palette.cardRimBottom)
                     ),
                     shape = shape
                 )
@@ -775,7 +789,7 @@ fun SkeuoChip(
                 style = MaterialTheme.typography.labelMedium.copy(
                     color = textColor,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    shadow = raisedTextShadow(if (selected) 3.0f else 2.0f)
+                    shadow = if (palette.isDark) null else raisedTextShadow(if (selected) 3.0f else 2.0f)
                 ),
                 maxLines = 1
             )
@@ -799,12 +813,13 @@ fun SkeuoTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val palette = LocalAppPalette.current
     val shape = RoundedCornerShape(16.dp)
     Column(modifier = modifier) {
         if (label.isNotBlank()) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(color = InkSecondary, fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelMedium.copy(color = palette.inkSecondary, fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
             )
         }
@@ -815,13 +830,13 @@ fun SkeuoTextField(
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFFECEFF5), Color(0xFFF8F9FC), Color(0xFFFFFFFF))
+                        listOf(palette.wellBg, palette.cardMid, palette.cardTop)
                     )
                 )
                 .border(
                     width = 1.2.dp,
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFFD5DAE6), Color.White)
+                        listOf(palette.wellBorder, palette.cardRimTop)
                     ),
                     shape = shape
                 )
@@ -832,7 +847,7 @@ fun SkeuoTextField(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = GlassPurpleCore,
+                    tint = palette.accent,
                     modifier = Modifier.size(19.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -841,7 +856,7 @@ fun SkeuoTextField(
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
                     Text(
                         text = placeholder,
-                        style = MaterialTheme.typography.bodyLarge.copy(color = InkMuted)
+                        style = MaterialTheme.typography.bodyLarge.copy(color = palette.inkMuted)
                     )
                 }
                 BasicTextField(
@@ -853,10 +868,10 @@ fun SkeuoTextField(
                     textStyle = TextStyle(
                         fontFamily = BodyFontFamily,
                         fontSize = 15.sp,
-                        color = InkPrimary,
+                        color = palette.inkPrimary,
                         fontWeight = FontWeight.Medium
                     ),
-                    cursorBrush = SolidColor(GlassPurpleCore),
+                    cursorBrush = SolidColor(palette.accent),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1075,7 +1090,8 @@ fun SkeuoBottomBar(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        // Outer grounded 3D plinth rim so the bottom bar stands out crisply against the white canvas
+        val palette = LocalAppPalette.current
+        // Outer grounded 3D plinth rim so the bottom bar stands out crisply against the canvas
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1083,29 +1099,29 @@ fun SkeuoBottomBar(
                 .shadow(
                     elevation = 22.dp,
                     shape = RoundedCornerShape(30.dp),
-                    ambientColor = Color(0xFF475577),
-                    spotColor = Color(0xFF5B3FA8)
+                    ambientColor = if (palette.isDark) Color(0xFF04070E) else Color(0xFF475577),
+                    spotColor = if (palette.isDark) Color(0xFF020408) else palette.accent
                 )
                 .clip(RoundedCornerShape(30.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFFDFE4F0),
-                            Color(0xFFD2DAEA),
-                            Color(0xFFC3CCE0)
+                            palette.cardRimBottom,
+                            palette.wellBorder,
+                            palette.wellBg
                         )
                     )
                 )
                 .border(
                     width = 1.4.dp,
                     brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.96f), Color(0xFFA9B4CC))
+                        listOf(palette.cardRimTop, palette.cardRimBottom)
                     ),
                     shape = RoundedCornerShape(30.dp)
                 )
                 .padding(start = 3.dp, end = 3.dp, top = 2.dp, bottom = 5.dp)
         ) {
-            // Sculpted 3D frosted pearl-lavender floating tray deck
+            // Sculpted 3D floating tray deck
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1113,16 +1129,16 @@ fun SkeuoBottomBar(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color(0xFFF6F7FC),
-                                Color(0xFFEAEEF7),
-                                Color(0xFFDFE5F2)
+                                palette.cardTop,
+                                palette.cardMid,
+                                palette.cardBottom
                             )
                         )
                     )
                     .border(
                         width = 1.15.dp,
                         brush = Brush.verticalGradient(
-                            listOf(Color.White, Color(0xFFC7D0E3))
+                            listOf(palette.cardRimTop, palette.cardRimBottom)
                         ),
                         shape = RoundedCornerShape(27.dp)
                     )
@@ -1186,7 +1202,7 @@ fun SkeuoBottomBar(
                                     Raised3DIcon(
                                         imageVector = if (active) item.selectedIcon else item.icon,
                                         contentDescription = item.label,
-                                        tint = if (active) GlassPurpleDeep else Color(0xFF4D5A73),
+                                        tint = if (active) palette.accentDeep else palette.inkSecondary,
                                         size = 22.dp,
                                         depth = if (active) 1.5.dp else 1.05.dp
                                     )
@@ -1194,10 +1210,10 @@ fun SkeuoBottomBar(
                                     Text(
                                         text = item.label,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = if (active) GlassPurpleDeep else Color(0xFF4D5A73),
+                                            color = if (active) palette.accentDeep else palette.inkSecondary,
                                             fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                                             fontSize = 10.sp,
-                                            shadow = raisedTextShadow(if (active) 3.4f else 1.9f)
+                                            shadow = if (palette.isDark) null else raisedTextShadow(if (active) 3.4f else 1.9f)
                                         ),
                                         maxLines = 1
                                     )

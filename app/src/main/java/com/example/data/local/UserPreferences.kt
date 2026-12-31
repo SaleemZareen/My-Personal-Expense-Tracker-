@@ -81,7 +81,9 @@ data class UserSettings(
     val dashShowBudgets: Boolean = true,
     val dashShowRecentTransactions: Boolean = true,
     // First-launch presentation walkthrough completion state
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    // App visual theme ("PEARL_WHITE", "OCEAN_BLUE", "EMERALD", "WARM_SAND", "MIDNIGHT")
+    val appTheme: String = "PEARL_WHITE"
 )
 
 class UserPreferences(private val context: Context) {
@@ -141,6 +143,7 @@ class UserPreferences(private val context: Context) {
         val DASH_SHOW_BUDGETS = booleanPreferencesKey("dash_show_budgets")
         val DASH_SHOW_RECENT_TRANSACTIONS = booleanPreferencesKey("dash_show_recent_transactions")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val APP_THEME = stringPreferencesKey("app_theme")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -199,7 +202,8 @@ class UserPreferences(private val context: Context) {
             dashShowIncomeBreakdown = prefs[Keys.DASH_SHOW_INCOME_BREAKDOWN] ?: true,
             dashShowBudgets = prefs[Keys.DASH_SHOW_BUDGETS] ?: true,
             dashShowRecentTransactions = prefs[Keys.DASH_SHOW_RECENT_TRANSACTIONS] ?: true,
-            hasCompletedOnboarding = prefs[Keys.ONBOARDING_COMPLETED] ?: false
+            hasCompletedOnboarding = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            appTheme = prefs[Keys.APP_THEME] ?: "PEARL_WHITE"
         )
     }
 
@@ -216,6 +220,10 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setNumberFormat(format: String) {
         context.settingsDataStore.edit { it[Keys.NUMBER_FORMAT] = format }
+    }
+
+    suspend fun setAppTheme(themeId: String) {
+        context.settingsDataStore.edit { it[Keys.APP_THEME] = themeId }
     }
 
     suspend fun setLanguage(language: String) {

@@ -419,19 +419,42 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private var moreReturnTab: MainTab? = null
+    private var moreReturnToHub: Boolean = false
+
     // ---- Navigation ----
     fun selectTab(tab: MainTab) {
+        moreReturnTab = null
+        moreReturnToHub = false
         _selectedTab.value = tab
         if (tab == MainTab.MORE) _moreRoute.value = MoreRoute.HUB
     }
 
-    fun navigateMore(route: MoreRoute) {
+    fun navigateMore(route: MoreRoute, fromHub: Boolean = false) {
+        if (route == MoreRoute.HUB) {
+            moreReturnTab = null
+            moreReturnToHub = false
+        } else if (fromHub) {
+            moreReturnToHub = true
+            moreReturnTab = null
+        } else if (_selectedTab.value != MainTab.MORE) {
+            moreReturnTab = _selectedTab.value
+            moreReturnToHub = false
+        }
         _selectedTab.value = MainTab.MORE
         _moreRoute.value = route
     }
 
     fun navigateBackFromMore() {
-        _moreRoute.value = MoreRoute.HUB
+        val returnTab = moreReturnTab
+        if (returnTab != null && !moreReturnToHub) {
+            moreReturnTab = null
+            _moreRoute.value = MoreRoute.HUB
+            _selectedTab.value = returnTab
+        } else {
+            moreReturnToHub = false
+            _moreRoute.value = MoreRoute.HUB
+        }
     }
 
     fun setPeriod(period: PeriodFilter, customStart: Long? = null, customEnd: Long? = null) {
@@ -997,6 +1020,10 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     }
     fun setNumberFormat(fmt: String) {
         viewModelScope.launch { preferences.setNumberFormat(fmt) }
+    }
+
+    fun setAppTheme(themeId: String) {
+        viewModelScope.launch { preferences.setAppTheme(themeId) }
     }
     fun setLanguage(lang: String) {
         viewModelScope.launch { preferences.setLanguage(lang) }

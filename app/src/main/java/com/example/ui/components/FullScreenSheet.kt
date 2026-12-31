@@ -51,13 +51,14 @@ fun FullScreenModalScreen(
             dismissOnClickOutside = false
         )
     ) {
+        val palette = LocalAppPalette.current
         BackHandler(onBack = onDismiss)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(MilkyWhite, CanvasPearlTop, CanvasPearlBottom)
+                        listOf(palette.canvasTop, palette.canvasBottom)
                     )
                 )
                 .statusBarsPadding()
@@ -67,7 +68,7 @@ fun FullScreenModalScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White.copy(alpha = 0.96f))
+                    .background(palette.canvasTop.copy(alpha = 0.96f))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -75,7 +76,7 @@ fun FullScreenModalScreen(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
                     onClick = onDismiss,
-                    tint = InkPrimary,
+                    tint = palette.inkPrimary,
                     visualSize = 44.dp,
                     modifier = Modifier.testTag("fullscreen_back_button")
                 )
@@ -85,7 +86,7 @@ fun FullScreenModalScreen(
                         text = title,
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            color = InkPrimary
+                            color = palette.inkPrimary
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

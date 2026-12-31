@@ -43,6 +43,9 @@ import com.example.ui.viewmodel.MainTab
 import com.example.ui.viewmodel.MoreRoute
 import kotlinx.coroutines.launch
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,8 +54,21 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
         )
         setContent {
-            MyFinanceManagerTheme {
-                val vm: FinanceViewModel = viewModel()
+            val vm: FinanceViewModel = viewModel()
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            val palette = paletteForTheme(settings.appTheme)
+            SideEffect {
+                val barColor = palette.canvasTop.toArgb()
+                enableEdgeToEdge(
+                    statusBarStyle = if (palette.isDark) SystemBarStyle.dark(barColor) else SystemBarStyle.light(barColor, barColor),
+                    navigationBarStyle = if (palette.isDark) SystemBarStyle.dark(barColor) else SystemBarStyle.light(barColor, barColor)
+                )
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !palette.isDark
+                    isAppearanceLightNavigationBars = !palette.isDark
+                }
+            }
+            MyFinanceManagerTheme(themeId = settings.appTheme) {
                 MyFinanceManagerApp(vm)
             }
         }
@@ -65,8 +81,9 @@ private fun MyFinanceManagerApp(vm: FinanceViewModel) {
     val isUnlocked by vm.isUnlocked.collectAsStateWithLifecycle()
     val settingsLoaded by vm.settingsLoaded.collectAsStateWithLifecycle()
 
+    val palette = LocalAppPalette.current
     if (!settingsLoaded) {
-        Box(modifier = Modifier.fillMaxSize().background(MilkyWhite))
+        Box(modifier = Modifier.fillMaxSize().background(palette.canvasTop))
         return
     }
 
@@ -166,21 +183,22 @@ private fun MainAppScaffold(
             )
         }
     ) {
+        val palette = LocalAppPalette.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MilkyWhite)
+                .background(palette.canvasTop)
         ) {
             val isExpanded = maxWidth >= 700.dp
 
             Scaffold(
-                containerColor = CanvasPearlTop,
+                containerColor = palette.canvasTop,
                 snackbarHost = {
                     SnackbarHost(snackbarHostState) { data ->
                         Snackbar(
                             snackbarData = data,
-                            containerColor = InkPrimary,
-                            contentColor = Color.White,
+                            containerColor = palette.inkPrimary,
+                            contentColor = palette.canvasTop,
                             shape = RoundedCornerShape(16.dp)
                         )
                     }
@@ -206,7 +224,7 @@ private fun MainAppScaffold(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MilkyWhite)
+                        .background(palette.canvasTop)
                         .padding(innerPadding)
                 ) {
                     if (freezeDashboardHeader) {
@@ -217,16 +235,16 @@ private fun MainAppScaffold(
                             onToggleHideBalances = { vm.toggleHideBalances() },
                             onOpenSettings = { vm.navigateMore(MoreRoute.SETTINGS) },
                             modifier = Modifier
-                                .background(MilkyWhite)
+                                .background(palette.canvasTop)
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         )
-                        HorizontalDivider(color = PearlBorderSubtle)
+                        HorizontalDivider(color = palette.divider)
                     }
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(MilkyWhite)
+                            .background(palette.canvasTop)
                     ) {
                         if (settings.drawerPinned) {
                             PinnedSideNavBar(
@@ -253,7 +271,7 @@ private fun MainAppScaffold(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .background(MilkyWhite),
+                                .background(palette.canvasTop),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             val contentMod = Modifier
@@ -433,13 +451,14 @@ private fun LiquidGlassFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun PinLockScreen(onUnlock: (String) -> Boolean) {
     var pin by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
+    val palette = LocalAppPalette.current
     Box(
-        modifier = Modifier.fillMaxSize().background(MilkyWhite).padding(28.dp),
+        modifier = Modifier.fillMaxSize().background(palette.canvasTop).padding(28.dp),
         contentAlignment = Alignment.Center
     ) {
         MilkyCard(cornerRadius = 26.dp, modifier = Modifier.widthIn(max = 360.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = GlassPurpleCore, modifier = Modifier.size(40.dp))
+                Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = palette.accent, modifier = Modifier.size(40.dp))
                 Spacer(modifier = Modifier.height(10.dp))
                 Text("My Finance Manager", style = MaterialTheme.typography.headlineSmall)
                 Text("Enter your local PIN to unlock", style = MaterialTheme.typography.bodySmall)

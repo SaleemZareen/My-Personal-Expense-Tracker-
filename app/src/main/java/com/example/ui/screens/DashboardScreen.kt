@@ -506,7 +506,7 @@ fun DashboardScreen(
                             DropdownMenu(
                                 expanded = showPeriodMenu,
                                 onDismissRequest = { showPeriodMenu = false },
-                                modifier = Modifier.background(MilkyWhite)
+                                modifier = Modifier.background(LocalAppPalette.current.cardTop)
                             ) {
                                 listOf(
                                     PeriodFilter.TODAY,
@@ -596,43 +596,43 @@ fun DashboardScreen(
                 }
             }
 
-            // Compact Water-Filled Action Strip (Add Income / Transfer / ATM / Import)
+            // Matching 3D Sculpted Quick Action Row (Income / Transfer / ATM / Import)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    SkeuoButton(
-                        text = "Income",
+                    SculptedQuickTile(
+                        label = "Income",
                         icon = Icons.Rounded.ArrowDownward,
-                        tint = IncomeGreen,
-                        height = 42.dp,
+                        orbStyle = false,
+                        iconTint = IncomeGreen,
                         onClick = { vm.openQuickAdd(TransactionType.INCOME) },
                         modifier = Modifier.weight(1f).testTag("quick_add_income")
                     )
-                    SkeuoButton(
-                        text = "Transfer",
+                    SculptedQuickTile(
+                        label = "Transfer",
                         icon = Icons.Rounded.SwapHoriz,
-                        tint = GlassPurpleCore,
-                        height = 42.dp,
+                        orbStyle = false,
+                        iconTint = LocalAppPalette.current.accent,
                         onClick = { vm.openQuickAdd(TransactionType.TRANSFER) },
                         modifier = Modifier.weight(1f).testTag("quick_transfer")
                     )
-                    SkeuoButton(
-                        text = "ATM",
+                    SculptedQuickTile(
+                        label = "ATM",
                         icon = Icons.Rounded.LocalAtm,
-                        tint = OrbBlueCore,
-                        height = 42.dp,
+                        orbStyle = false,
+                        iconTint = OrbBlueCore,
                         onClick = { vm.openQuickAdd(TransactionType.TRANSFER, isAtmPreset = true) },
-                        modifier = Modifier.weight(0.85f).testTag("quick_atm")
+                        modifier = Modifier.weight(1f).testTag("quick_atm")
                     )
-                    SkeuoButton(
-                        text = "Import",
+                    SculptedQuickTile(
+                        label = "Import",
                         icon = Icons.Rounded.UploadFile,
-                        tint = InkPrimary,
-                        height = 42.dp,
+                        orbStyle = false,
+                        iconTint = LocalAppPalette.current.inkPrimary,
                         onClick = { vm.navigateMore(MoreRoute.MIGRATION) },
-                        modifier = Modifier.weight(0.95f).testTag("quick_import")
+                        modifier = Modifier.weight(1f).testTag("quick_import")
                     )
                 }
             }
@@ -809,10 +809,17 @@ fun DashboardScreen(
                     }
                     val distSegs = accounts.filter { !it.isArchived && it.currentBalance > 0 }
                         .sortedByDescending { it.currentBalance }
-                        .map { it.name to it.currentBalance }
+                        .map { acc ->
+                            val dispName = accountDisplayName(acc)
+                            AccountSegmentDatum(
+                                name = dispName,
+                                amount = acc.currentBalance,
+                                color = LedgerTextColors.accountColor(acc, dispName)
+                            )
+                        }
                     if (distSegs.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        AccountDistributionBar(distSegs, sym)
+                        AccountDistributionBarColored(distSegs, sym)
                     }
                 }
             }
@@ -924,8 +931,10 @@ private fun SculptedQuickTile(
     icon: ImageVector,
     orbStyle: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconTint: Color? = null
 ) {
+    val palette = LocalAppPalette.current
     MilkyCard(
         modifier = modifier.height(92.dp),
         cornerRadius = 20.dp,
@@ -942,8 +951,8 @@ private fun SculptedQuickTile(
                 LiquidOrbIcon(
                     icon = icon,
                     lightColor = OrbPurpleLight,
-                    coreColor = OrbPurpleCore,
-                    deepColor = OrbPurpleDeep,
+                    coreColor = palette.accent,
+                    deepColor = palette.accentDeep,
                     size = 36.dp,
                     iconSize = 20.dp
                 )
@@ -951,7 +960,7 @@ private fun SculptedQuickTile(
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = GlassPurpleCore,
+                    tint = iconTint ?: palette.accent,
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -959,7 +968,7 @@ private fun SculptedQuickTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = InkPrimary,
+                    color = palette.inkPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
                     lineHeight = 12.sp

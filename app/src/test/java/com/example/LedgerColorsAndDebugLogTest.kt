@@ -1,19 +1,15 @@
 package com.example
 
 import androidx.compose.ui.graphics.Color
-import com.example.data.backup.GoogleAuthManager
-import com.example.data.backup.GoogleSignInDebugLog
 import com.example.data.local.AccountEntity
 import com.example.data.local.AccountType
 import com.example.ui.components.LedgerTextColors
+import com.example.ui.theme.AppThemeOption
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,27 +35,13 @@ class LedgerColorsAndDebugLogTest {
     }
 
     @Test
-    fun debugLog_recordsDetailsWithoutLeakingClientId() {
-        val prev = GoogleAuthManager.clientIdProvider
-        val fakeSecret = "123456789012-supersecretvalueabcdef123456.apps.googleusercontent.com"
-        try {
-            GoogleSignInDebugLog.clear()
-            GoogleAuthManager.clientIdProvider = { fakeSecret }
-            GoogleSignInDebugLog.record(
-                context = RuntimeEnvironment.getApplication(),
-                outcome = "CANCELLED",
-                exception = IllegalStateException("Developer console is not set up correctly"),
-                extraNote = "test_note"
-            )
-            val report = GoogleSignInDebugLog.formattedReport()
-            assertTrue(report.contains("OUTCOME: CANCELLED"))
-            assertTrue(report.contains("Installed SHA-1:"))
-            assertTrue(report.contains("Developer console is not set up correctly"))
-            assertFalse("Debug log must never leak Web Client ID", report.contains(fakeSecret))
-            assertFalse("Debug log must never leak prefix digits", report.contains("123456789012"))
-        } finally {
-            GoogleSignInDebugLog.clear()
-            GoogleAuthManager.clientIdProvider = prev
-        }
+    fun appThemeOption_mapsValidAndFallbackIds() {
+        assertEquals(AppThemeOption.PEARL_WHITE, AppThemeOption.fromId("UNKNOWN"))
+        assertEquals(AppThemeOption.OCEAN_BLUE, AppThemeOption.fromId("OCEAN_BLUE"))
+        assertEquals(AppThemeOption.EMERALD, AppThemeOption.fromId("emerald"))
+        assertEquals(AppThemeOption.WARM_SAND, AppThemeOption.fromId("WARM_SAND"))
+        assertEquals(AppThemeOption.MIDNIGHT, AppThemeOption.fromId("MIDNIGHT"))
+        assertEquals(true, AppThemeOption.MIDNIGHT.isDark)
+        assertEquals(false, AppThemeOption.PEARL_WHITE.isDark)
     }
 }

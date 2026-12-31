@@ -91,7 +91,7 @@ fun TransactionsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom)))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(LocalAppPalette.current.canvasTop, LocalAppPalette.current.canvasBottom)))
             .padding(start = contentStartPadding, end = 12.dp)
     ) {
         Spacer(modifier = Modifier.height(12.dp))

@@ -306,9 +306,6 @@ fun GoogleBackupSettingsSection(
                     modifier = Modifier.clickable { showSetupHelp = true }.padding(vertical = 4.dp)
                 )
             }
-            // TODO(TEMP-AUTH-DEBUG): Remove once Google Sign-In is verified working.
-            Spacer(modifier = Modifier.height(8.dp))
-            com.example.ui.components.GoogleSignInDebugLogButton()
         } else {
             // Connected Google Account Profile Card
             Row(

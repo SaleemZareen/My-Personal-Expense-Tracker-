@@ -4,10 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -16,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,8 +64,9 @@ fun BackupRestoreScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
         if (uri != null) vm.exportXlsx(uri)
     }
 
+    val palette = LocalAppPalette.current
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        modifier = modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(palette.canvasTop, palette.canvasBottom))),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -147,8 +153,9 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     var showAddressDialog by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
+    val palette = LocalAppPalette.current
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        modifier = modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(palette.canvasTop, palette.canvasBottom))),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -449,17 +456,82 @@ fun SettingsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 
         // 6. Security & Theme
         item {
+            val activeTheme = AppThemeOption.fromId(settings.appTheme)
+            val palette = LocalAppPalette.current
             MilkyCard(cornerRadius = 22.dp) {
-                Text("Security & Theme", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("Theme Surface", style = MaterialTheme.typography.bodyLarge)
-                        Text("Pure Milky White Skeuomorphic (Default)", style = MaterialTheme.typography.bodySmall)
-                    }
-                    SkeuoBadge("Locked White", GlassPurpleDeep, GlassPurpleSoft)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("App Theme & Security", style = MaterialTheme.typography.titleMedium)
+                    SkeuoBadge(activeTheme.label, palette.accentDeep, palette.accentSoft)
                 }
-                HorizontalDivider(color = PearlBorderSubtle, modifier = Modifier.padding(vertical = 10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "Choose a color theme for surfaces, cards & accents",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(AppThemeOption.entries) { option ->
+                        val selected = option.id == activeTheme.id
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) palette.accentSoft else Color.Transparent)
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) option.previewSwatch else palette.divider,
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .clickable { vm.setAppTheme(option.id) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .widthIn(min = 76.dp)
+                                .testTag("theme_option_${option.id.lowercase()}")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(option.previewBg)
+                                    .border(3.dp, option.previewSwatch, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "${option.label} selected",
+                                        tint = if (option.isDark) Color.White else option.previewSwatch,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(option.previewSwatch)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) palette.accentDeep else palette.inkPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(vertical = 12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("App PIN Lock", style = MaterialTheme.typography.bodyLarge)

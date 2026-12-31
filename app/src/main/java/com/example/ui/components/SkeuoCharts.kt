@@ -50,15 +50,54 @@ data class NetWorthPoint(
 )
 
 /**
- * Serene pure-white & cool porcelain-pearl monochromatic ramp (suited strictly with white).
+ * Vibrant cohesive chart palette used for spending categories & account segments
+ * when a slice doesn't specify a distinct color.
  */
-private fun cohesiveIrisRamp(idx: Int): Triple<Color, Color, Color> = when (idx % 5) {
-    0 -> Triple(Color(0xFFFFFFFF), Color(0xFFE6EAF2), Color(0xFFBFC7D8)) // Sculpted Pearl
-    1 -> Triple(Color(0xFFFCFDFF), Color(0xFFDDE3EE), Color(0xFFAEB8CC)) // Frosted Mist
-    2 -> Triple(Color(0xFFF9FAFC), Color(0xFFD2D8E6), Color(0xFF9EA8BE)) // Cool Alabaster
-    3 -> Triple(Color(0xFFF5F7FA), Color(0xFFC8D0E0), Color(0xFF909BB2)) // Silver Linen
-    else -> Triple(Color(0xFFF2F4F8), Color(0xFFBCC5D7), Color(0xFF8490A8)) // Soft Slate Pearl
+private val vibrantChartPalette = listOf(
+    Color(0xFF2563EB), // Royal Blue
+    Color(0xFF059669), // Emerald Green
+    Color(0xFFE11D48), // Rose Crimson
+    Color(0xFFD97706), // Amber Gold
+    Color(0xFF7C3AED), // Violet
+    Color(0xFF0891B2), // Ocean Teal
+    Color(0xFFEA580C), // Vivid Orange
+    Color(0xFF4F46E5)  // Indigo
+)
+
+private fun rampFromColor(base: Color): Triple<Color, Color, Color> {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(base.toArgb(), hsv)
+    val lightHsv = floatArrayOf(hsv[0], (hsv[1] * 0.58f).coerceIn(0f, 1f), (hsv[2] * 1.25f).coerceIn(0f, 1f))
+    val deepHsv = floatArrayOf(hsv[0], (hsv[1] * 1.08f).coerceIn(0f, 1f), (hsv[2] * 0.68f).coerceIn(0f, 1f))
+    return Triple(
+        Color(android.graphics.Color.HSVToColor(lightHsv)),
+        base,
+        Color(android.graphics.Color.HSVToColor(deepHsv))
+    )
 }
+
+private fun cohesiveIrisRamp(idx: Int): Triple<Color, Color, Color> =
+    rampFromColor(vibrantChartPalette[idx % vibrantChartPalette.size])
+
+private fun isColorTooNeutral(color: Color): Boolean {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    return hsv[1] < 0.18f || hsv[2] > 0.94f
+}
+
+private fun sliceDisplayColor(raw: Color, idx: Int): Color =
+    if (isColorTooNeutral(raw)) vibrantChartPalette[idx % vibrantChartPalette.size] else raw
+
+private fun onColorFor(bg: Color): Color {
+    val lum = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
+    return if (lum > 0.62f) Color(0xFF1A1C24) else Color.White
+}
+
+data class AccountSegmentDatum(
+    val name: String,
+    val amount: Double,
+    val color: Color
+)
 
 /**
  * Calm sculpted Income vs Expenses bar chart inside pure white porcelain frame.
@@ -227,8 +266,12 @@ fun CategoryDonutChart(
         return
     }
 
-    val topSlices = remember(slices) { slices.take(4) }
+    val topSlices = remember(slices) { slices.take(5) }
+    val sliceColors = remember(topSlices) {
+        topSlices.mapIndexed { idx, s -> sliceDisplayColor(s.color, idx) }
+    }
     var selectedIdx by remember(topSlices) { mutableIntStateOf(0) }
+    val palette = LocalAppPalette.current
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -243,7 +286,7 @@ fun CategoryDonutChart(
                 val extrusion = 10.dp.toPx()
 
                 drawOval(
-                    color = Color(0x2659507A),
+                    color = Color(0x262B3550),
                     topLeft = Offset(8.dp.toPx(), extrusion + 9.dp.toPx()),
                     size = Size(pieSize.width - 16.dp.toPx(), pieSize.height - 12.dp.toPx())
                 )
@@ -252,7 +295,7 @@ fun CategoryDonutChart(
                 var startWall = -90f
                 topSlices.forEachIndexed { idx, s ->
                     val sweep = ((s.amount / total) * 360f).toFloat().coerceAtLeast(10f)
-                    val (_, _, deep) = cohesiveIrisRamp(idx)
+                    val (_, _, deep) = rampFromColor(sliceColors[idx])
                     val pop = if (idx == selectedIdx) 3.dp.toPx() else 0f
                     val midRad = Math.toRadians((startWall + sweep / 2f).toDouble())
                     val dx = (cos(midRad) * pop).toFloat()
@@ -260,7 +303,7 @@ fun CategoryDonutChart(
 
                     for (step in extrusion.toInt() downTo 1 step 2) {
                         drawArc(
-                            color = deep.copy(alpha = 0.9f),
+                            color = deep.copy(alpha = 0.92f),
                             startAngle = startWall,
                             sweepAngle = (sweep - 2.4f).coerceAtLeast(2f),
                             useCenter = true,
@@ -271,11 +314,11 @@ fun CategoryDonutChart(
                     startWall += sweep
                 }
 
-                // Top glossy cohesive iris/lavender/pearl wedges
+                // Top glossy vibrant wedges matching category colors
                 var startTop = -90f
                 topSlices.forEachIndexed { idx, s ->
                     val sweep = ((s.amount / total) * 360f).toFloat().coerceAtLeast(10f)
-                    val (light, core, deep) = cohesiveIrisRamp(idx)
+                    val (light, core, deep) = rampFromColor(sliceColors[idx])
                     val pop = if (idx == selectedIdx) 3.dp.toPx() else 0f
                     val midRad = Math.toRadians((startTop + sweep / 2f).toDouble())
                     val dx = (cos(midRad) * pop).toFloat()
@@ -294,7 +337,7 @@ fun CategoryDonutChart(
                         size = pieSize
                     )
                     drawArc(
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = Color.White.copy(alpha = 0.75f),
                         startAngle = startTop,
                         sweepAngle = (sweep - 2.4f).coerceAtLeast(2f),
                         useCenter = true,
@@ -306,7 +349,7 @@ fun CategoryDonutChart(
                 }
             }
 
-            // Percentage labels inside wedges (crisp charcoal on light porcelain wedges)
+            // High-contrast percentage labels inside wedges
             val pieTotal = topSlices.sumOf { it.amount }
             var accumAngle = -90f
             topSlices.forEachIndexed { idx, s ->
@@ -318,57 +361,58 @@ fun CategoryDonutChart(
                     val yOff = (sin(midRad) * 39.0 - 4.0).dp
                     Text(
                         text = "$pct%",
-                        color = if (idx == selectedIdx) GlassPurpleDeep else InkPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = onColorFor(sliceColors[idx]),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.offset(x = xOff, y = yOff)
                     )
                 }
                 accumAngle += sweep
             }
 
-            // Raised pure white porcelain center hub
+            // Raised center hub adapted to active theme
             Box(
                 modifier = Modifier
                     .offset(y = (-5).dp)
                     .size(44.dp)
                     .shadow(8.dp, CircleShape, ambientColor = ShadowAmbient, spotColor = ShadowKey)
                     .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF1F3F8))))
-                    .border(1.6.dp, Color.White, CircleShape),
+                    .background(Brush.verticalGradient(listOf(palette.cardTop, palette.cardBottom)))
+                    .border(1.6.dp, palette.cardRimTop, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.BarChart, contentDescription = null, tint = GlassPurpleDeep, modifier = Modifier.size(21.dp))
+                Icon(Icons.Rounded.BarChart, contentDescription = null, tint = sliceColors.getOrElse(selectedIdx) { palette.accent }, modifier = Modifier.size(21.dp))
             }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Cohesive porcelain marble legend rows
+        // Vibrant color-matched legend rows
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             topSlices.forEachIndexed { idx, slice ->
                 val isSelected = idx == selectedIdx
-                val (light, core, deep) = cohesiveIrisRamp(idx)
+                val baseColor = sliceColors[idx]
+                val (light, core, deep) = rampFromColor(baseColor)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) Color(0xFFF5F7FB) else Color.Transparent)
-                        .border(if (isSelected) 1.dp else 0.dp, if (isSelected) PearlRim else Color.Transparent, RoundedCornerShape(12.dp))
+                        .background(if (isSelected) core.copy(alpha = if (palette.isDark) 0.22f else 0.11f) else Color.Transparent)
+                        .border(if (isSelected) 1.dp else 0.dp, if (isSelected) core.copy(alpha = 0.40f) else Color.Transparent, RoundedCornerShape(12.dp))
                         .clickable { selectedIdx = idx }
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                        .padding(horizontal = 7.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    GlassMarbleDot(light, core, deep, size = 13.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    GlassMarbleDot(light, core, deep, size = 12.dp)
+                    Spacer(modifier = Modifier.width(7.dp))
                     Text(
                         text = slice.categoryName,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (isSelected) GlassPurpleDeep else InkPrimary,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) (if (palette.isDark) light else deep) else palette.inkPrimary,
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                             fontSize = 11.sp
                         ),
                         maxLines = 1,
@@ -378,10 +422,10 @@ fun CategoryDonutChart(
                     Text(
                         text = Formatters.formatCompactAmount(slice.amount, currencySymbol),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (isSelected) GlassPurpleDeep else InkPrimary,
+                            color = if (palette.isDark) light else deep,
                             fontFamily = NumericFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = 10.5.sp
                         )
                     )
                 }
@@ -458,49 +502,74 @@ fun AccountDistributionBar(
     currencySymbol: String,
     modifier: Modifier = Modifier
 ) {
-    val positive = segments.filter { it.second > 0.0 }
-    val total = positive.sumOf { it.second }
+    val colored = remember(segments) {
+        segments.mapIndexed { idx, (name, bal) ->
+            AccountSegmentDatum(name, bal, vibrantChartPalette[idx % vibrantChartPalette.size])
+        }
+    }
+    AccountDistributionBarColored(colored, currencySymbol, modifier)
+}
+
+@Composable
+fun AccountDistributionBarColored(
+    segments: List<AccountSegmentDatum>,
+    currencySymbol: String,
+    modifier: Modifier = Modifier
+) {
+    val positive = segments.filter { it.amount > 0.0 }
+    val total = positive.sumOf { it.amount }
     if (positive.isEmpty() || total <= 0.0) return
+    val palette = LocalAppPalette.current
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(14.dp)
+                .height(16.dp)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFFECEFF5), Color(0xFFFFFFFF))))
-                .border(1.dp, SoftWellBorder, CircleShape)
+                .background(palette.wellBg)
+                .border(1.dp, palette.wellBorder, CircleShape)
                 .padding(2.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 var x = 0f
+                val gap = 2.dp.toPx()
                 positive.forEachIndexed { idx, seg ->
-                    val (light, core, _) = cohesiveIrisRamp(idx)
-                    val w = ((seg.second / total) * size.width).toFloat()
+                    val (light, core, _) = rampFromColor(sliceDisplayColor(seg.color, idx))
+                    val rawW = ((seg.amount / total) * size.width).toFloat()
+                    val segW = if (positive.size > 1) (rawW - gap).coerceAtLeast(4f) else rawW
                     drawRoundRect(
                         brush = Brush.verticalGradient(listOf(light, core)),
                         topLeft = Offset(x, 0f),
-                        size = Size((w - 2.dp.toPx()).coerceAtLeast(3f), size.height),
-                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                        size = Size(segW, size.height),
+                        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
                     )
-                    x += w
+                    x += rawW
                 }
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            positive.take(3).forEachIndexed { idx, seg ->
-                val (light, core, deep) = cohesiveIrisRamp(idx)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    GlassMarbleDot(light, core, deep, size = 10.dp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${seg.first} (${String.format("%.0f", seg.second / total * 100)}%)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            positive.take(6).chunked(3).forEachIndexed { rowIdx, rowSegs ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowSegs.forEachIndexed { colIdx, seg ->
+                        val idx = rowIdx * 3 + colIdx
+                        val (light, core, deep) = rampFromColor(sliceDisplayColor(seg.color, idx))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            GlassMarbleDot(light, core, deep, size = 10.dp)
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "${seg.name} (${String.format("%.0f", seg.amount / total * 100)}%)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (palette.isDark) light else deep,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    repeat(3 - rowSegs.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

@@ -238,7 +238,7 @@ fun TransactionEditorDialog(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(MilkyWhite, CanvasPearlTop, CanvasPearlBottom)
+                        listOf(LocalAppPalette.current.canvasTop, LocalAppPalette.current.canvasBottom)
                     )
                 )
                 .statusBarsPadding()

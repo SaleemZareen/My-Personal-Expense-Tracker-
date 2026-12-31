@@ -99,11 +99,6 @@ object GoogleAuthManager {
 
     suspend fun signInWithGoogle(activity: Activity): GoogleSignInResult {
         if (!isConfigured()) {
-            GoogleSignInDebugLog.record(
-                context = activity,
-                outcome = "NOT_CONFIGURED",
-                extraNote = "isValidWebClientId returned false before launching Credential Manager."
-            )
             return GoogleSignInResult.NotConfigured(
                 "Google Sign-In requires a valid GOOGLE_WEB_CLIENT_ID from Google Cloud Console."
             )
@@ -121,11 +116,6 @@ object GoogleAuthManager {
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
                 val googleId = GoogleIdTokenCredential.createFrom(credential.data)
-                GoogleSignInDebugLog.record(
-                    context = activity,
-                    outcome = "SUCCESS",
-                    extraNote = "Credential received for selected Google account."
-                )
                 GoogleSignInResult.Success(
                     SignedInGoogleProfile(
                         accountId = googleId.id,
@@ -135,34 +125,13 @@ object GoogleAuthManager {
                     )
                 )
             } else {
-                GoogleSignInDebugLog.record(
-                    context = activity,
-                    outcome = "UNEXPECTED_CREDENTIAL",
-                    extraNote = "credentialClass=${credential::class.java.name}, type=${credential.type}"
-                )
                 GoogleSignInResult.Error("Unexpected credential type received from Google.")
             }
         } catch (e: GetCredentialCancellationException) {
-            GoogleSignInDebugLog.record(
-                context = activity,
-                outcome = "CANCELLED",
-                exception = e,
-                extraNote = "Caught GetCredentialCancellationException (may be real user cancel OR SHA-1/OAuth error code in message)."
-            )
             GoogleSignInResult.Cancelled
         } catch (e: NoCredentialException) {
-            GoogleSignInDebugLog.record(
-                context = activity,
-                outcome = "NO_CREDENTIAL",
-                exception = e
-            )
             GoogleSignInResult.Error("No Google account available on this device. Add an account in Android Settings.")
         } catch (e: Exception) {
-            GoogleSignInDebugLog.record(
-                context = activity,
-                outcome = "ERROR",
-                exception = e
-            )
             GoogleSignInResult.Error(e.message ?: "Google Sign-In failed. Check SHA-1/package name setup.")
         }
     }

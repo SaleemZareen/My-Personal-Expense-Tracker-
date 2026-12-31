@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -30,14 +31,18 @@ val NumericFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
-val FinanceTypography = Typography(
+fun financeTypography(
+    inkPrimary: Color = InkPrimary,
+    inkSecondary: Color = InkSecondary,
+    inkMuted: Color = InkMuted
+): Typography = Typography(
     displaySmall = TextStyle(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.6).sp,
-        color = InkPrimary
+        color = inkPrimary
     ),
     headlineMedium = TextStyle(
         fontFamily = DisplayFontFamily,
@@ -45,7 +50,7 @@ val FinanceTypography = Typography(
         fontSize = 24.sp,
         lineHeight = 30.sp,
         letterSpacing = (-0.4).sp,
-        color = InkPrimary
+        color = inkPrimary
     ),
     headlineSmall = TextStyle(
         fontFamily = DisplayFontFamily,
@@ -53,63 +58,63 @@ val FinanceTypography = Typography(
         fontSize = 20.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.25).sp,
-        color = InkPrimary
+        color = inkPrimary
     ),
     titleLarge = TextStyle(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        color = InkPrimary
+        color = inkPrimary
     ),
     titleMedium = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        color = InkPrimary
+        color = inkPrimary
     ),
     titleSmall = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        color = InkSecondary
+        color = inkSecondary
     ),
     bodyLarge = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp,
-        color = InkPrimary
+        color = inkPrimary
     ),
     bodyMedium = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 19.sp,
-        color = InkSecondary
+        color = inkSecondary
     ),
     bodySmall = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 11.sp,
         lineHeight = 15.sp,
-        color = InkMuted
+        color = inkMuted
     ),
     labelLarge = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
-        color = InkPrimary
+        color = inkPrimary
     ),
     labelMedium = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        color = InkSecondary
+        color = inkSecondary
     ),
     labelSmall = TextStyle(
         fontFamily = BodyFontFamily,
@@ -117,6 +122,8 @@ val FinanceTypography = Typography(
         fontSize = 11.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.2.sp,
-        color = InkMuted
+        color = inkMuted
     )
 )
+
+val FinanceTypography = financeTypography()

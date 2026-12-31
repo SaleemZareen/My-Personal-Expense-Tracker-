@@ -72,7 +72,7 @@ private fun FeatureSubHeader(title: String, onBack: () -> Unit, trailing: @Compo
 // ---------- REMINDERS (Calendar Grid — PDF p.5) ----------
 @Composable
 fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
-    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    BackHandler { vm.navigateBackFromMore() }
     val reminders by vm.reminders.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -130,7 +130,7 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                FeatureSubHeader(title = "Reminders", onBack = { vm.navigateMore(MoreRoute.HUB) })
+                FeatureSubHeader(title = "Reminders", onBack = { vm.navigateBackFromMore() })
             }
 
             item {
@@ -503,7 +503,7 @@ fun RemindersScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 // ---------- EVENTS (Trip/Wedding/Project spend tracking) ----------
 @Composable
 fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
-    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    BackHandler { vm.navigateBackFromMore() }
     val events by vm.events.collectAsStateWithLifecycle()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -534,7 +534,7 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             item {
                 FeatureSubHeader(
                     title = "Events",
-                    onBack = { vm.navigateMore(MoreRoute.HUB) },
+                    onBack = { vm.navigateBackFromMore() },
                     trailing = {
                         LiquidGlassButton(
                             text = "CREATE",
@@ -835,7 +835,7 @@ fun EventsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 // ---------- INVESTMENTS ----------
 @Composable
 fun InvestmentsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
-    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    BackHandler { vm.navigateBackFromMore() }
     val investments by vm.investments.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
@@ -853,7 +853,7 @@ fun InvestmentsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             item {
                 FeatureSubHeader(
                     title = "Investments",
-                    onBack = { vm.navigateMore(MoreRoute.HUB) },
+                    onBack = { vm.navigateBackFromMore() },
                     trailing = {
                         LiquidGlassButton(
                             text = "ADD",
@@ -1040,7 +1040,7 @@ fun InvestmentsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
-    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    BackHandler { vm.navigateBackFromMore() }
     val settings by vm.settings.collectAsStateWithLifecycle()
 
     var enabled by remember(settings.travelModeEnabled) { mutableStateOf(settings.travelModeEnabled) }
@@ -1059,7 +1059,7 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { FeatureSubHeader(title = "Travel Mode", onBack = { vm.navigateMore(MoreRoute.HUB) }) }
+            item { FeatureSubHeader(title = "Travel Mode", onBack = { vm.navigateBackFromMore() }) }
 
             item {
                 MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true) {
@@ -1225,7 +1225,7 @@ fun TravelModeScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 // ---------- NOTIFICATIONS (Computed live alerts) ----------
 @Composable
 fun NotificationsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
-    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    BackHandler { vm.navigateBackFromMore() }
     val reminders by vm.reminders.collectAsStateWithLifecycle()
     val budgets by vm.budgetStatuses.collectAsStateWithLifecycle()
     val recurring by vm.recurringRules.collectAsStateWithLifecycle()
@@ -1242,7 +1242,7 @@ fun NotificationsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item { FeatureSubHeader(title = "Notifications", onBack = { vm.navigateMore(MoreRoute.HUB) }) }
+            item { FeatureSubHeader(title = "Notifications", onBack = { vm.navigateBackFromMore() }) }
 
             item {
                 Row(
@@ -1339,7 +1339,7 @@ fun NotificationsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
 // ---------- ABOUT & HELP ----------
 @Composable
 fun AboutHelpScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
-    BackHandler { vm.navigateMore(MoreRoute.HUB) }
+    BackHandler { vm.navigateBackFromMore() }
     val context = LocalContext.current
     MilkyCanvasBackground(modifier = modifier) {
         LazyColumn(
@@ -1347,7 +1347,7 @@ fun AboutHelpScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 110.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { FeatureSubHeader(title = "About & Help", onBack = { vm.navigateMore(MoreRoute.HUB) }) }
+            item { FeatureSubHeader(title = "About & Help", onBack = { vm.navigateBackFromMore() }) }
 
             item {
                 MilkyCard(cornerRadius = 24.dp, showGlossSwoosh = true) {

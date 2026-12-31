@@ -61,10 +61,14 @@ fun MoreHubScreen(
         Triple(MoreRoute.ABOUT, Icons.Rounded.Info, "App guide, share & privacy")
     )
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(Unit) { listState.scrollToItem(0) }
+
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+            .background(Brush.verticalGradient(listOf(LocalAppPalette.current.canvasTop, LocalAppPalette.current.canvasBottom))),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -77,7 +81,7 @@ fun MoreHubScreen(
         items(moreItems) { (route, icon, desc) ->
             MilkyCard(
                 cornerRadius = 20.dp,
-                onClick = { vm.navigateMore(route) },
+                onClick = { vm.navigateMore(route, fromHub = true) },
                 modifier = Modifier.testTag("more_${route.name.lowercase()}")
             ) {
                 Row(
@@ -154,7 +158,7 @@ fun CategoriesScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LocalAppPalette.current.canvasTop, LocalAppPalette.current.canvasBottom))),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -436,7 +440,7 @@ fun BudgetsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LocalAppPalette.current.canvasTop, LocalAppPalette.current.canvasBottom))),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -801,7 +805,7 @@ fun GoalsScreen(vm: FinanceViewModel, modifier: Modifier = Modifier) {
     val accMap = remember(accounts) { accounts.associateBy { it.id } }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CanvasPearlTop, CanvasPearlBottom))),
+        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LocalAppPalette.current.canvasTop, LocalAppPalette.current.canvasBottom))),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
